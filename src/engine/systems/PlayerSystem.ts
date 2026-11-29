@@ -1,5 +1,6 @@
 import { JUMP, PHYS } from '../config/physics';
 import { clamp, lerp } from '../core/math';
+import { PLAYER_HIPS_Y } from '../presentation/PlayerView';
 import type { Input } from '../input/Input';
 import { spawnFootprint } from '../scene/ice/footprints';
 import { isOnIce } from '../scene/terrain/height';
@@ -11,6 +12,7 @@ export class PlayerSystem {
   readonly name = 'PlayerSystem';
   private prevKeys: Record<string, boolean> = {};
   private footStepIndex = 0;
+  private idleT = 0;
 
   update(dt: number, world: World, state: GameState, input: Input): void {
     const player = world.player;
@@ -66,9 +68,11 @@ export class PlayerSystem {
     });
     player.rotation.y = world.yaw;
 
+    this.idleT += dt;
     const moving = onIce
       ? clamp(world.playerVel.length() / 7, 0, 1) * 1.2
       : Math.abs(forward) + Math.abs(strafe) * 0.5;
+    this.applyPose(dt, world, moving, world.jump.airborne);
     if (moving > 0) {
       const prevStep = Math.floor(world.walkPhase / Math.PI);
       world.walkPhase += dt * moving * 9;
@@ -87,17 +91,6 @@ export class PlayerSystem {
       }
     }
 
-    for (let i = 0; i < world.playerLegs.length; i++) {
-      const leg = world.playerLegs[i]!;
-      const targetLeg = Math.sin(world.walkPhase + i * Math.PI) * (moving > 0 ? 0.55 : 0);
-      leg.rotation.x = lerp(leg.rotation.x, targetLeg, clamp(dt * 10, 0, 1));
-      const kp = leg.userData.knee as { rotation: { x: number } } | undefined;
-      if (kp) {
-        const targetBend = Math.max(0, leg.rotation.x) * 0.75;
-        kp.rotation.x = lerp(kp.rotation.x, targetBend, clamp(dt * 12, 0, 1));
-      }
-    }
-
     const px = player.position.x;
     const pz = player.position.z;
     const ground = world.surfaceHeightAt(px, pz);
@@ -108,8 +101,8 @@ export class PlayerSystem {
       world.jump.vy -= JUMP.gravity * dt;
       const nextY = prevY + world.jump.vy * dt;
       const sup = supportHeightAt(world, px, pz, nextY, prevY);
-      if (world.jump.vy <= 0 && nextY <= sup.y + 0.14) {
-        player.position.y = sup.y + 0.14;
+      if (world.jump.vy <= 0 && nextY <= sup.y + PHYS.footY) {
+        player.position.y = sup.y + PHYS.footY;
         world.jump.vy = 0;
         world.jump.count = 0;
         world.jump.airborne = false;
@@ -132,13 +125,57 @@ export class PlayerSystem {
         player.position.y += world.jump.vy * dt;
       } else {
         const baseY = world.jump.support ? world.jump.support.top : ground;
-        const footY = baseY + bob + 0.14;
+        const footY = baseY + bob + PHYS.footY;
         player.position.y = lerp(player.position.y, footY, clamp(dt * 18, 0, 1));
         world.jump.count = 0;
       }
     }
 
     this.prevKeys = { ...input.keys };
+  }
+
+  private applyPose(dt: number, world: World, moving: number, airborne: boolean): void {
+    const rig = world.playerRig;
+    if (!rig) return;
+    const k = clamp(dt * 10, 0, 1);
+    const breath = Math.sin(this.idleT * 1.7) * 0.03;
+    const walk = world.walkPhase;
+    const amp = moving > 0 && !airborne ? Math.min(1, moving) : 0;
+
+    rig.hips.position.y = lerp(
+      rig.hips.position.y,
+      PLAYER_HIPS_Y + (amp > 0 ? Math.abs(Math.sin(walk)) * 0.05 : breath),
+      k,
+    );
+    rig.spine.rotation.x = lerp(rig.spine.rotation.x, breath * 0.8 + (airborne ? -0.12 : 0), k);
+    rig.chest.rotation.y = lerp(rig.chest.rotation.y, Math.sin(walk) * amp * 0.08, k);
+    rig.head.rotation.x = lerp(rig.head.rotation.x, -breath * 0.4, k);
+
+    const thighSwing = Math.sin(walk) * amp * 0.7;
+    const lThigh = airborne ? 0.55 : thighSwing;
+    const rThigh = airborne ? 0.55 : -thighSwing;
+    rig.thighL.rotation.x = lerp(rig.thighL.rotation.x, lThigh, k);
+    rig.thighR.rotation.x = lerp(rig.thighR.rotation.x, rThigh, k);
+    rig.shinL.rotation.x = lerp(
+      rig.shinL.rotation.x,
+      airborne ? 0.85 : Math.max(0.08, -Math.sin(walk) * amp) * 0.95,
+      k,
+    );
+    rig.shinR.rotation.x = lerp(
+      rig.shinR.rotation.x,
+      airborne ? 0.85 : Math.max(0.08, Math.sin(walk) * amp) * 0.95,
+      k,
+    );
+
+    if (world.playerAttacking) return;
+
+    const armSwing = Math.sin(walk) * amp * 0.7;
+    rig.upperArmL.rotation.x = lerp(rig.upperArmL.rotation.x, airborne ? -0.55 : -armSwing, k);
+    rig.upperArmR.rotation.x = lerp(rig.upperArmR.rotation.x, airborne ? -0.55 : armSwing, k);
+    rig.upperArmL.rotation.z = lerp(rig.upperArmL.rotation.z, airborne ? 0.45 : 0.22, k);
+    rig.upperArmR.rotation.z = lerp(rig.upperArmR.rotation.z, airborne ? -0.45 : -0.22, k);
+    rig.forearmL.rotation.x = lerp(rig.forearmL.rotation.x, airborne ? -0.35 : -0.12 - Math.max(0, armSwing) * 0.25, k);
+    rig.forearmR.rotation.x = lerp(rig.forearmR.rotation.x, airborne ? -0.35 : -0.12 - Math.max(0, -armSwing) * 0.25, k);
   }
 
   private startJump(world: World): void {

@@ -71,3 +71,20 @@ export interface BirdEntity {
 export type WaterSurface = Mesh & {
   userData: { baseY: number; phase: number };
 };
+
+/** 玩家骨骼句柄：表现层绑定，系统层驱动 pose */
+export interface PlayerRig {
+  hips: Object3D;
+  spine: Object3D;
+  chest: Object3D;
+  head: Object3D;
+  thighL: Object3D;
+  thighR: Object3D;
+  shinL: Object3D;
+  shinR: Object3D;
+  upperArmL: Object3D;
+  upperArmR: Object3D;
+  forearmL: Object3D;
+  forearmR: Object3D;
+  handR: Object3D;
+}

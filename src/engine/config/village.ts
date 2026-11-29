@@ -46,7 +46,19 @@ export const VILLAGE_FLAT: readonly VillagePad[] = [
   { x: -80, z: 92, r: 16, y: 1.8 },
   { x: 0, z: 104, r: 16, y: 1.6 },
   { x: 92, z: 96, r: 24, y: 2.2 },
+  { x: 0, z: -48, r: 20, y: 1.35 },
+  { x: 0, z: -76, r: 18, y: 1.32 },
+  { x: 0, z: -98, r: 16, y: 1.35 },
 ] as const;
+
+/** 广场南侧教堂台地（门朝北对着广场） */
+export const VILLAGE_CHURCH: VillagePad = { x: 0, z: -48, r: 20, y: 1.35 };
+
+/** 教堂背面墓地 */
+export const VILLAGE_GRAVEYARD: VillagePad = { x: 0, z: -76, r: 18, y: 1.32 };
+
+/** 墓地南侧树林 */
+export const VILLAGE_CHURCH_WOODS: VillagePad = { x: 0, z: -98, r: 16, y: 1.35 };
 
 /** 折线段路网 [x1, z1, x2, z2]，广场为枢纽 */
 export const VILLAGE_PATHS: ReadonlyArray<readonly [number, number, number, number]> = [
@@ -72,13 +84,65 @@ export const FARM_PLOTS: readonly FarmPlotSpec[] = [
   { x0: 53, x1: 78, z0: 50, z1: 70, crop: 'corn', cycle: 30 },
 ] as const;
 
-export const STABLE_REGION: FarmRect = { x0: -110, x1: -82, z0: 14, z1: 42, y: 1.6 };
+export const STABLE_REGION: FarmRect = { x0: -98, x1: -70, z0: 14, z1: 42, y: 1.6 };
 
-export const STABLE_BARN: StableBarnSpec = { x: -96, z: 20, w: 24, d: 10, h: 4.4 };
+export const STABLE_BARN: StableBarnSpec = { x: -84, z: 20, w: 24, d: 10, h: 4.4 };
 
 export const STABLE_PADDOCK: FarmBounds = {
-  x0: -107,
-  x1: -85,
+  x0: -95,
+  x1: -73,
   z0: 26,
   z1: 40,
 };
+
+export const CHIEF_NAME = '林正和';
+export const KEEPER_NAME = '马伯';
+
+/** 玩家靠近 NPC 时显示头顶名牌的距离 */
+export const NPC_NAME_SHOW_DIST = 9;
+
+/** 居民姓名池，按民居顺序分配 */
+export const RESIDENT_NAMES: readonly string[] = [
+  '阿福',
+  '小禾',
+  '春兰',
+  '铁柱',
+  '桂花',
+  '木生',
+  '秋月',
+  '石头',
+  '翠儿',
+  '大壮',
+  '秀兰',
+  '阿牛',
+  '梅香',
+  '福贵',
+  '小满',
+  '二狗',
+  '桃花',
+  '根生',
+  '巧巧',
+  '老周',
+  '燕儿',
+  '栓子',
+  '金花',
+  '水生',
+  '玉兰',
+  '虎子',
+  '莲妹',
+  '宝儿',
+  '冬梅',
+  '三娃',
+  '红霞',
+  '来福',
+  '香芹',
+  '喜旺',
+  '小菊',
+  '满仓',
+  '银花',
+  '狗剩',
+  '海棠',
+  '长生',
+  '素芬',
+  '旺财',
+];

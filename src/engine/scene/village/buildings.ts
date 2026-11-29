@@ -11,6 +11,7 @@ import {
   type Object3D,
 } from 'three';
 import { rand } from '../../core/math';
+import type { World } from '../../world/World';
 import {
   VBBox,
   VBBrickBox,
@@ -223,6 +224,13 @@ export function makeVillageHouse(opt: VillageHouseOpts, dummy: Object3D): Group 
     VBIco(g, VBM(0x5fa63a), 0.75, w / 2 + 0.8, 0.85, d * 0.3);
   }
 
+  g.userData.resident = true;
+  g.userData.isChief = chief;
+  g.userData.doorZ = doorZ;
+  g.userData.doorW = doorW;
+  g.userData.doorH = doorH;
+  g.userData.roof = { w, d, wallH: h, rise, base: 0.9 };
+
   g.traverse((o) => {
     if (o instanceof Mesh) {
       o.castShadow = true;
@@ -230,6 +238,41 @@ export function makeVillageHouse(opt: VillageHouseOpts, dummy: Object3D): Group 
     }
   });
   return g;
+}
+
+/** 屋顶可站立平台：高度取屋檐到脊的中段 */
+export function addRoofStand(
+  world: World,
+  x: number,
+  z: number,
+  y: number,
+  w: number,
+  d: number,
+  wallH: number,
+  rise: number,
+  base = 0.9,
+): void {
+  const top = y + base + wallH + Math.max(0.4, rise * 0.42);
+  const r = Math.max(1.8, Math.min(w, d) * 0.5);
+  world.addPlatform(x, z, r, top);
+}
+
+export function addMeshRoofStand(world: World, mesh: Group): void {
+  const roof = mesh.userData.roof as
+    | { w: number; d: number; wallH: number; rise: number; base?: number }
+    | undefined;
+  if (!roof) return;
+  addRoofStand(
+    world,
+    mesh.position.x,
+    mesh.position.z,
+    mesh.position.y,
+    roof.w,
+    roof.d,
+    roof.wallH,
+    roof.rise,
+    roof.base ?? 0.9,
+  );
 }
 
 /** 中式祠堂：灰白石台基 + 红柱白墙 + 双层深灰瓦飞檐 + 红灯笼 + 香炉 */
@@ -1027,4 +1070,200 @@ export function buildVillagePlaza(group: Group, y: number, dummy: Object3D): voi
   }
   VBInstM(group, new BoxGeometry(1, 1, 1), mats, buckets, dummy);
   VBCyl(group, mats[2]!, 2.6, 2.6, 0.14, 12, -6, y + 0.1, -4);
+}
+
+/** 低模教堂：米白墙、灰石转角、蓝瓦双坡、玫瑰窗、双钟楼、屋脊金十字 */
+export function makeVillageChurch(dummy: Object3D): Group {
+  const g = new Group();
+  const cream = VBM(0xe8e2d2);
+  const creamD = VBM(0xd4cebe);
+  const stone = VBM(0xa8a39a);
+  const stoneD = VBM(0x8e897f);
+  const stoneL = VBM(0xc0bbb2);
+  const blue = VBM(0x3a5fa0);
+  const blueD = VBM(0x2b4a82);
+  const blueL = VBM(0x4d74b8);
+  const wood = VBM(0x6b4428);
+  const woodD = VBM(0x4a2e18);
+  const glass = VBM(0x3a2a38, { roughness: 0.35, metalness: 0.15 });
+  const gold = VBM(0xd4b43a, { metalness: 0.45, roughness: 0.45 });
+  const bronze = VBM(0xb8883a, { metalness: 0.4, roughness: 0.55 });
+
+  const naveW = 14.2;
+  const naveD = 20.4;
+  const wallH = 6.6;
+  const baseH = 1.05;
+  const roofY0 = baseH + wallH;
+  const rise = 7.2;
+
+  VBBox(g, stone, naveW + 2.4, baseH, naveD + 2.2, 0, baseH / 2, 0);
+  const quoin: VbInstanceRow[][] = [[], []];
+  for (const sx of [-1, 1] as const) {
+    for (const sz of [-1, 1] as const) {
+      const px = sx * (naveW / 2 + 0.15);
+      const pz = sz * (naveD / 2 + 0.12);
+      VBBox(g, stoneD, 1.15, wallH, 1.15, px, baseH + wallH / 2, pz);
+      for (let q = 0; q < 8; q++) {
+        quoin[q % 2]!.push([
+          px,
+          baseH + 0.4 + q * 0.8,
+          pz + sz * 0.62,
+          0,
+          0,
+          0,
+          1.05,
+          0.7,
+          0.18,
+        ]);
+      }
+    }
+  }
+  VBInstM(g, new BoxGeometry(1, 1, 1), [stone, stoneL], quoin, dummy);
+
+  VBBox(g, cream, naveW, wallH, naveD, 0, baseH + wallH / 2, 0);
+  VBBox(g, creamD, naveW - 0.4, 0.22, naveD + 0.12, 0, baseH + wallH - 0.2, 0);
+
+  VBGable(
+    g,
+    {
+      w: naveW + 0.6,
+      d: naveD + 0.4,
+      rise,
+      y0: roofY0,
+      ov: 0.9,
+      mat: blue,
+      tileMats: [blue, blueD, blueL],
+      trim: stoneD,
+      gableMat: cream,
+      rows: 7,
+      cols: 11,
+    },
+    dummy,
+  );
+
+  const ridgeY = roofY0 + rise + 0.55;
+  VBBox(g, gold, 0.28, 2.4, 0.28, 0, ridgeY + 1.35, 0);
+  VBBox(g, gold, 1.55, 0.28, 0.28, 0, ridgeY + 2.05, 0);
+
+  const facadeZ = naveD / 2 + 0.08;
+  VBBox(g, stone, 3.6, 0.32, 1.4, 0, 0.16, facadeZ + 1.55);
+  VBBox(g, stoneL, 3.1, 0.32, 1.2, 0, 0.42, facadeZ + 1.15);
+  VBBox(g, stone, 2.6, 0.32, 1.0, 0, 0.68, facadeZ + 0.78);
+
+  VBBox(g, woodD, 2.5, 3.7, 0.22, 0, baseH + 1.95, facadeZ + 0.18);
+  VBBox(g, wood, 0.12, 3.5, 0.08, 0, baseH + 1.95, facadeZ + 0.32);
+  VBBox(g, wood, 2.3, 0.1, 0.08, 0, baseH + 3.5, facadeZ + 0.32);
+  VBBox(g, gold, 0.14, 0.14, 0.1, 0.55, baseH + 2.15, facadeZ + 0.38);
+  VBTorus(g, stone, 1.35, 0.22, 0, baseH + 3.85, facadeZ + 0.12, Math.PI, Math.PI / 2, 0, 0);
+
+  VBCyl(g, glass, 1.05, 1.05, 0.18, 12, 0, baseH + 5.55, facadeZ + 0.16, Math.PI / 2);
+  VBTorus(g, stone, 1.12, 0.14, 0, baseH + 5.55, facadeZ + 0.2, Math.PI * 2, Math.PI / 2, 0, 0);
+  for (let sp = 0; sp < 6; sp++) {
+    const a = (sp * Math.PI) / 6;
+    VBBox(g, stoneD, 2.0, 0.08, 0.08, 0, baseH + 5.55, facadeZ + 0.22, 0, a);
+  }
+  VBBox(g, stone, 0.32, 1.55, 0.16, 0, baseH + 7.15, facadeZ + 0.14);
+  VBBox(g, stone, 1.05, 0.28, 0.16, 0, baseH + 7.55, facadeZ + 0.14);
+
+  const sideWin = (x: number, z: number): void => {
+    const ox = Math.sign(x) * 0.12;
+    VBBox(g, stone, 0.18, 2.2, 1.15, x, baseH + 3.4, z);
+    VBBox(g, glass, 0.1, 1.7, 0.78, x + ox, baseH + 3.4, z);
+    VBTorus(g, stone, 0.42, 0.1, x + ox, baseH + 4.45, z, Math.PI, Math.PI / 2, 0, 0);
+  };
+  for (const sz of [-4.5, 0.5, 5.5] as const) {
+    sideWin(naveW / 2 + 0.12, sz);
+    sideWin(-naveW / 2 - 0.12, sz);
+  }
+
+  const turret = (sx: number): void => {
+    const tg = new Group();
+    tg.position.set(sx * (naveW / 2 + 0.15), 0, naveD / 2 - 0.4);
+    g.add(tg);
+    VBBox(tg, stone, 3.05, 9.2, 3.05, 0, 4.7, 0);
+    VBBrickBox(tg, 1.52, 0.9, 8.4, [stone, stoneD, stoneL], 0.7, dummy);
+    VBBox(tg, creamD, 1.7, 2.1, 0.16, 0, 8.35, 1.58);
+    VBCyl(tg, bronze, 0.32, 0.48, 0.7, 8, 0, 8.05, 0);
+    VBIco(tg, bronze, 0.22, 0, 8.48, 0);
+    VBBox(tg, stoneL, 3.35, 0.28, 3.35, 0, 9.45, 0);
+    VBCone(tg, blue, 2.15, 2.6, 4, 0, 10.85, 0, Math.PI / 4);
+    VBBox(tg, blueD, 0.12, 0.12, 2.4, 0, 10.2, 0, Math.PI / 4);
+    VBBox(tg, blueD, 2.4, 0.12, 0.12, 0, 10.2, 0, Math.PI / 4);
+  };
+  turret(-1);
+  turret(1);
+
+  const yardZ = facadeZ + 7.2;
+  VBBox(g, stoneL, 16.5, 0.12, 13.5, 0, 0.06, yardZ);
+  const flag: VbInstanceRow[][] = [[], []];
+  for (let r = 0; r < 6; r++) {
+    for (let c = 0; c < 8; c++) {
+      flag[(r + c) % 2]!.push([
+        -7.2 + c * 2.05,
+        0.13,
+        facadeZ + 1.8 + r * 2.15,
+        0,
+        0,
+        0,
+        1.85,
+        0.08,
+        1.95,
+      ]);
+    }
+  }
+  VBInstM(g, new BoxGeometry(1, 1, 1), [stone, stoneL], flag, dummy);
+
+  const water = VBM(0x3d8ec9, { roughness: 0.12, metalness: 0.25, transparent: true, opacity: 0.82 });
+  const seat = VBM(0x8a6238);
+  const seatD = VBM(0x6b4a28);
+
+  VBCyl(g, stone, 2.55, 2.7, 0.7, 12, 0, 0.45, yardZ);
+  VBCyl(g, stoneD, 2.35, 2.35, 0.22, 12, 0, 0.78, yardZ);
+  VBCyl(g, water, 2.05, 2.05, 0.16, 12, 0, 0.72, yardZ);
+  VBCyl(g, stoneL, 0.42, 0.55, 1.15, 8, 0, 1.15, yardZ);
+  VBCyl(g, stone, 1.05, 1.15, 0.28, 10, 0, 1.78, yardZ);
+  VBCyl(g, water, 0.82, 0.82, 0.1, 10, 0, 1.88, yardZ);
+  VBCyl(g, water, 0.07, 0.11, 1.55, 6, 0, 2.7, yardZ);
+  for (let d = 0; d < 7; d++) {
+    const da = (d * Math.PI * 2) / 7;
+    VBIco(g, water, 0.11 + (d % 3) * 0.03, Math.cos(da) * 0.28, 2.15 + (d % 4) * 0.28, yardZ + Math.sin(da) * 0.28);
+  }
+  g.userData.fountainZ = yardZ;
+  g.userData.fountainR = 2.6;
+
+  const bench = (x: number, z: number, ry: number): void => {
+    const bg = new Group();
+    bg.position.set(x, 0, z);
+    bg.rotation.y = ry;
+    g.add(bg);
+    VBBox(bg, seat, 2.55, 0.14, 0.72, 0, 0.48, 0);
+    VBBox(bg, seatD, 2.55, 0.72, 0.12, 0, 0.92, -0.34);
+    for (const lx of [-1.05, 1.05] as const) {
+      for (const lz of [-0.26, 0.26] as const) {
+        VBBox(bg, seatD, 0.14, 0.42, 0.14, lx, 0.21, lz);
+      }
+    }
+    VBBox(bg, seat, 2.55, 0.1, 0.12, 0, 1.3, -0.34);
+  };
+  for (const z of [facadeZ + 3.8, facadeZ + 6.4, facadeZ + 9.0, facadeZ + 11.6] as const) {
+    bench(-6.35, z, Math.PI / 2);
+    bench(6.35, z, -Math.PI / 2);
+  }
+
+  for (const t of [
+    [-8.2, facadeZ + 2.2, 1.05],
+    [8.2, facadeZ + 2.2, 0.92],
+  ] as const) {
+    VBCyl(g, VBM(0x6b4e2e), 0.28 * t[2], 0.4 * t[2], 2.4 * t[2], 5, t[0], 1.2 * t[2], t[1]);
+    VBCone(g, VBM(0x4fa046), 1.7 * t[2], 3.4 * t[2], 6, t[0], 2.8 * t[2], t[1]);
+    VBCone(g, VBM(0x63b85a), 1.25 * t[2], 2.4 * t[2], 6, t[0], 4.2 * t[2], t[1]);
+  }
+
+  g.traverse((o) => {
+    if (o instanceof Mesh) {
+      o.castShadow = true;
+      o.receiveShadow = true;
+    }
+  });
+  return g;
 }

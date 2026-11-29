@@ -3,6 +3,7 @@ import { Game } from './engine/Game';
 import type { HudSnapshot } from './engine/types';
 import { CanvasHost } from './ui/CanvasHost';
 import { Hud } from './ui/Hud';
+import { InteractHud } from './ui/InteractHud';
 import { Panel } from './ui/Panel';
 import './ui/styles.css';
 
@@ -26,6 +27,11 @@ const EMPTY: HudSnapshot = {
   loadingBiome: true,
   flashLevel: 0,
   flashColor: '#ff2020',
+  interactHint: null,
+  interactDetail: null,
+  interactConfirm: null,
+  speechSpeaker: null,
+  speechText: null,
 };
 
 export default function App() {
@@ -39,6 +45,7 @@ export default function App() {
       <CanvasHost game={game} />
       <Panel facade={game.facade} snap={snap} />
       <Hud snap={snap} />
+      <InteractHud snap={snap} facade={game.facade} />
       <div
         className="flash"
         style={{ opacity: snap.flashLevel, background: snap.flashColor }}

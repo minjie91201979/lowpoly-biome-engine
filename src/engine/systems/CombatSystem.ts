@@ -15,6 +15,7 @@ import { COMBAT, MONSTER_SPECS } from '../config/combat';
 import { PHYS } from '../config/physics';
 import { WORLD_LIMIT } from '../config/world';
 import { clamp, lerp, rand } from '../core/math';
+import { PLAYER_SWORD_REST } from '../presentation/PlayerView';
 import { makeMonster } from '../presentation/MonsterView';
 import { isInLake } from '../scene/plains/query';
 import { isInLavaChannel, isOnIce } from '../scene/terrain/height';
@@ -99,9 +100,17 @@ export class CombatSystem {
       (world.slashArc.material as MeshBasicMaterial).opacity = 0;
     }
     if (world.playerSword) {
-      world.playerSword.rotation.set(0, 0, 0);
-      world.playerSword.position.set(0.92, 0.85, 0.32);
+      const rest = PLAYER_SWORD_REST;
+      world.playerSword.rotation.set(rest.rot.x, rest.rot.y, rest.rot.z);
+      world.playerSword.position.set(rest.pos.x, rest.pos.y, rest.pos.z);
     }
+    const rig = world.playerRig;
+    if (rig) {
+      rig.upperArmR.rotation.x = 0;
+      rig.upperArmR.rotation.z = -0.22;
+      rig.forearmR.rotation.x = -0.12;
+    }
+    world.playerAttacking = false;
     world.monsterCount = 0;
     this.spawn(world, state);
   }
@@ -185,6 +194,7 @@ export class CombatSystem {
     this.updateAttack(dt, world, state);
     this.updateMonsters(dt, world, state, time);
     this.updateEffects(dt, world);
+    world.playerAttacking = this.attack.active;
     world.monsterCount = this.getAliveCount();
   }
 
@@ -213,13 +223,18 @@ export class CombatSystem {
 
     const sword = world.playerSword;
     const slash = world.slashArc;
+    const rig = world.playerRig;
+    const rest = PLAYER_SWORD_REST;
     if (!this.attack.active) {
       if (slash) slash.visible = false;
       if (sword) {
         const k = clamp(dt * 12, 0, 1);
-        sword.rotation.x = lerp(sword.rotation.x, 0, k);
-        sword.rotation.z = lerp(sword.rotation.z, 0, k);
-        sword.position.x = lerp(sword.position.x, 0.92, k);
+        sword.rotation.x = lerp(sword.rotation.x, rest.rot.x, k);
+        sword.rotation.y = lerp(sword.rotation.y, rest.rot.y, k);
+        sword.rotation.z = lerp(sword.rotation.z, rest.rot.z, k);
+        sword.position.x = lerp(sword.position.x, rest.pos.x, k);
+        sword.position.y = lerp(sword.position.y, rest.pos.y, k);
+        sword.position.z = lerp(sword.position.z, rest.pos.z, k);
       }
       return;
     }
@@ -232,10 +247,15 @@ export class CombatSystem {
       slash.scale.setScalar(lerp(0.85, 1.12, p));
       (slash.material as MeshBasicMaterial).opacity = Math.sin(p * Math.PI) * 0.8;
     }
+    if (rig) {
+      const sweep = Math.sin(p * Math.PI);
+      rig.upperArmR.rotation.z = -0.22 - 0.35 + 1.55 * p;
+      rig.upperArmR.rotation.x = -0.55 * sweep;
+      rig.forearmR.rotation.x = -0.12 - 0.4 * sweep;
+    }
     if (sword) {
-      sword.rotation.z = -0.95 + 1.9 * p;
-      sword.rotation.x = Math.sin(p * Math.PI) * 0.55;
-      sword.position.x = 0.92 + Math.sin(p * Math.PI) * 0.55;
+      sword.rotation.z = rest.rot.z - 0.4 + 1.5 * p;
+      sword.rotation.x = rest.rot.x + Math.sin(p * Math.PI) * 0.45;
     }
 
     if (

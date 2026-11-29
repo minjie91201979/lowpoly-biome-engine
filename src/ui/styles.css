@@ -220,6 +220,129 @@ input[type=range] {
   margin-top: 10px;
 }
 
+.interact-hint {
+  position: fixed;
+  left: 50%;
+  bottom: 56px;
+  transform: translateX(-50%);
+  z-index: 35;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 16px;
+  border-radius: 12px;
+  background: rgba(8, 16, 34, .78);
+  border: 1px solid rgba(220, 190, 110, .4);
+  color: #f4ecd8;
+  font-size: 15px;
+  pointer-events: none;
+  backdrop-filter: blur(8px);
+  box-shadow: 0 12px 32px rgba(0, 0, 0, .4);
+}
+.interact-hint kbd {
+  display: inline-grid;
+  place-items: center;
+  min-width: 28px;
+  height: 28px;
+  padding: 0 8px;
+  border-radius: 6px;
+  border: 1px solid rgba(255, 230, 160, .55);
+  background: rgba(40, 32, 18, .85);
+  color: #ffe9a8;
+  font-weight: 700;
+  font-family: inherit;
+}
+.interact-hint small {
+  display: block;
+  margin-top: 2px;
+  font-size: 12px;
+  color: #c9b892;
+}
+
+.speech-box {
+  position: fixed;
+  left: 50%;
+  bottom: 118px;
+  transform: translateX(-50%);
+  z-index: 36;
+  width: min(560px, calc(100vw - 40px));
+  padding: 12px 16px 14px;
+  border-radius: 14px;
+  background: rgba(12, 18, 32, .86);
+  border: 1px solid rgba(180, 210, 255, .28);
+  color: #eaf2ff;
+  pointer-events: none;
+  backdrop-filter: blur(10px);
+  box-shadow: 0 14px 36px rgba(0, 0, 0, .42);
+}
+.speech-name {
+  font-size: 12px;
+  font-weight: 700;
+  color: #8fd0a0;
+  margin-bottom: 6px;
+}
+.speech-text {
+  font-size: 16px;
+  line-height: 1.55;
+}
+
+.interact-modal {
+  position: fixed;
+  inset: 0;
+  z-index: 45;
+  display: grid;
+  place-items: center;
+  background: rgba(6, 10, 20, .45);
+}
+.interact-dialog {
+  width: min(360px, calc(100vw - 32px));
+  padding: 20px 20px 16px;
+  border-radius: 16px;
+  background: rgba(14, 22, 40, .94);
+  border: 1px solid rgba(220, 190, 110, .38);
+  color: #eef4ff;
+  box-shadow: 0 20px 48px rgba(0, 0, 0, .5);
+}
+.interact-dialog h3 {
+  margin: 0 0 8px;
+  font-size: 18px;
+}
+.interact-dialog p {
+  margin: 0 0 16px;
+  font-size: 14px;
+  color: #d5dfef;
+  line-height: 1.5;
+}
+.interact-actions {
+  display: flex;
+  gap: 10px;
+}
+.interact-actions button {
+  flex: 1;
+  height: 36px;
+  border-radius: 9px;
+  border: 1px solid transparent;
+  cursor: pointer;
+  font-size: 14px;
+  font-weight: 600;
+  font-family: inherit;
+}
+.btn-yes {
+  background: #c9a24a;
+  color: #1a1408;
+}
+.interact-actions .btn-no {
+  background: transparent;
+  border-color: rgba(160, 180, 210, .35);
+  color: #c5d4ea;
+}
+.interact-keys {
+  margin-top: 10px;
+  font-size: 11px;
+  color: #8aa0bc;
+  text-align: center;
+}
+
 .biome-loading {
   position: fixed;
   left: 50%;

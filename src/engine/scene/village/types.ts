@@ -1,11 +1,22 @@
 /** 新手村运行时实体（挂 World） */
-import type { Group, Material, Mesh, MeshStandardMaterial, Object3D } from 'three';
+import type { Group, Material, Mesh, MeshStandardMaterial, Object3D, Sprite } from 'three';
 import type { FarmCrop } from '../../config/village';
+
+export type VillageAssemblyPhase = 'idle' | 'gather' | 'speech' | 'dismiss';
+
+export interface VillageAssemblyState {
+  phase: VillageAssemblyPhase;
+  timer: number;
+  line: number;
+  cooldown: number;
+}
 
 export interface VillageFxState {
   fire: Mesh | null;
   bell: Group | null;
   bellSwing: number;
+  /** 敲钟余势时长，>0 时大幅摆动 */
+  bellRing: number;
   smoke: SmokeStackRuntime[];
 }
 
@@ -73,8 +84,13 @@ export interface HorseRuntime {
 
 export interface VillagerRuntime {
   mesh: Group;
+  name: string;
+  nameLabel: Sprite;
+  labelBaseY: number;
   isChief: boolean;
   isKeeper?: boolean;
+  homeX?: number;
+  homeZ?: number;
   target: { x: number; z: number };
   speed: number;
   wait: number;
@@ -82,6 +98,11 @@ export interface VillagerRuntime {
   walk: number;
   moving: number;
   stuck?: number;
+  assembleX?: number;
+  assembleZ?: number;
+  lines: readonly string[];
+  /** >0 时停下面对玩家说话 */
+  talkHold: number;
 }
 
 export type VillagerLegs = Object3D[];

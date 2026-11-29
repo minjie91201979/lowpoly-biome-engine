@@ -3,7 +3,9 @@ import {
   FARM_PLOTS,
   FARM_REGION,
   STABLE_REGION,
+  VILLAGE_CHURCH_WOODS,
   VILLAGE_FLAT,
+  VILLAGE_GRAVEYARD,
   VILLAGE_PATHS,
   VILLAGE_SQUARE,
 } from '../../config/village';
@@ -65,4 +67,16 @@ export function inStableRegion(x: number, z: number, pad = 0): boolean {
     z > STABLE_REGION.z0 - p &&
     z < STABLE_REGION.z1 + p
   );
+}
+
+export function inGraveyardRegion(x: number, z: number, pad = 0): boolean {
+  const dx = x - VILLAGE_GRAVEYARD.x;
+  const dz = z - VILLAGE_GRAVEYARD.z;
+  return dx * dx + dz * dz < (VILLAGE_GRAVEYARD.r + pad) ** 2;
+}
+
+export function inChurchWoods(x: number, z: number, pad = 0): boolean {
+  const dx = x - VILLAGE_CHURCH_WOODS.x;
+  const dz = z - VILLAGE_CHURCH_WOODS.z;
+  return dx * dx + dz * dz < (VILLAGE_CHURCH_WOODS.r + pad) ** 2;
 }

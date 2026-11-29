@@ -1,0 +1,47 @@
+import type { GameFacade } from '../engine/GameFacade';
+import type { HudSnapshot } from '../engine/types';
+
+interface Props {
+  snap: HudSnapshot;
+  facade: GameFacade;
+}
+
+export function InteractHud({ snap, facade }: Props) {
+  const confirm = snap.interactConfirm;
+  return (
+    <>
+      {snap.speechText && (
+        <div className="speech-box" aria-live="polite">
+          {snap.speechSpeaker && <div className="speech-name">{snap.speechSpeaker}</div>}
+          <div className="speech-text">{snap.speechText}</div>
+        </div>
+      )}
+      {snap.interactHint && !confirm && (
+        <div className="interact-hint">
+          <kbd>F</kbd>
+          <span>
+            {snap.interactHint}
+            {snap.interactDetail ? <small>{snap.interactDetail}</small> : null}
+          </span>
+        </div>
+      )}
+      {confirm && (
+        <div className="interact-modal">
+          <div className="interact-dialog" role="dialog" aria-labelledby="interact-title">
+            <h3 id="interact-title">{confirm.title}</h3>
+            <p>{confirm.body}</p>
+            <div className="interact-actions">
+              <button type="button" className="btn-yes" onClick={() => facade.confirmInteract()}>
+                敲响
+              </button>
+              <button type="button" className="btn-no" onClick={() => facade.cancelInteract()}>
+                取消
+              </button>
+            </div>
+            <div className="interact-keys">F / Enter 确认 · Esc 取消</div>
+          </div>
+        </div>
+      )}
+    </>
+  );
+}

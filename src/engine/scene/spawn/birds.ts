@@ -16,13 +16,20 @@ export function respawnBirds(world: World, state: GameState): void {
     const mesh = makeBird(pick(colors));
     group.add(mesh);
     const wings = mesh.userData.wings as Array<{ pivot: typeof mesh; side: number }>;
+    const cx = rand(-110, 110);
+    const cz = rand(-110, 110);
+    const radius = rand(14, 42);
+    const angle = rand(0, 6.28);
+    const height = rand(14, 34);
+    mesh.position.set(cx + Math.cos(angle) * radius, height, cz + Math.sin(angle) * radius);
+    mesh.rotation.y = -angle;
     world.birds.push({
       mesh,
-      cx: rand(-110, 110),
-      cz: rand(-110, 110),
-      radius: rand(14, 42),
-      angle: rand(0, 6.28),
-      height: rand(14, 34),
+      cx,
+      cz,
+      radius,
+      angle,
+      height,
       speed: rand(0.55, 1.15),
       phase: rand(0, 6.28),
       wings,

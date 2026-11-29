@@ -7,6 +7,7 @@ import {
 } from '../../config/village';
 import { clamp, lerp, rand } from '../../core/math';
 import type { World } from '../../world/World';
+import { addRoofStand } from './buildings';
 import type { HorseRuntime } from './types';
 import {
   VBBox,
@@ -272,8 +273,9 @@ export function buildStable(world: World, group: Group, dummy: Object3D): void {
       }
     }
   };
+  const midX = (P.x0 + P.x1) / 2;
   addFenceEdge(P.x0, P.z0, P.x1, P.z0);
-  addFenceEdge(P.x0, P.z1, P.x1, P.z1, -96, 3.2);
+  addFenceEdge(P.x0, P.z1, P.x1, P.z1, midX, 3.2);
   addFenceEdge(P.x0, P.z0, P.x0, P.z1);
   addFenceEdge(P.x1, P.z0, P.x1, P.z1);
 
@@ -284,7 +286,7 @@ export function buildStable(world: World, group: Group, dummy: Object3D): void {
 
   // 门口粗门柱 + 半开木门
   const gate = new Group();
-  gate.position.set(-96, Y + 0.45, P.z1);
+  gate.position.set(midX, Y + 0.45, P.z1);
   VBBox(gate, darkWoodM, 0.55, 2.3, 0.55, -3.3, 1.15, 0);
   VBBox(gate, darkWoodM, 0.55, 2.3, 0.55, 3.3, 1.15, 0);
   VBBox(gate, woodM, 2.6, 1.25, 0.16, -1.8, 0.75, 0, 0.55);
@@ -295,7 +297,7 @@ export function buildStable(world: World, group: Group, dummy: Object3D): void {
 
   // 长条木料槽 + 槽内干草
   const trough = new Group();
-  trough.position.set(-96, Y + 0.45, P.z0 + 1.6);
+  trough.position.set(midX, Y + 0.45, P.z0 + 1.6);
   VBBox(trough, woodM, 13, 0.85, 1.5, 0, 0.5, 0);
   VBBox(trough, VBM(0x5e4026), 12.2, 0.1, 1.05, 0, 0.96, 0);
   for (let tg = -1; tg <= 1; tg += 2) {
@@ -307,7 +309,8 @@ export function buildStable(world: World, group: Group, dummy: Object3D): void {
   group.add(trough);
 
   // 棚屋本体挡住玩家（与 legacy 一致用 z=18）
-  world.addCollider(STABLE_BARN.x, 18, 9.5, Y + 4.5);
+  world.addCollider(STABLE_BARN.x, STABLE_BARN.z, 9.5, Y + 4.5);
+  addRoofStand(world, STABLE_BARN.x, STABLE_BARN.z, Y + 0.45, 24, 10, STABLE_BARN.h, 2.9, 0.5);
 
   // 四匹不同毛色的马
   for (let hi = 0; hi < HORSE_COLORS.length; hi++) {

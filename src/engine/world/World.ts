@@ -24,6 +24,7 @@ import type {
   FarmFxRuntime,
   FarmPlotRuntime,
   HorseRuntime,
+  VillageAssemblyState,
   VillageFxState,
   VillagerRuntime,
 } from '../scene/village/types';
@@ -33,6 +34,7 @@ import type {
   ButterflyEntity,
   FishEntity,
   LakeRuntime,
+  PlayerRig,
   WaterSurface,
 } from './entities';
 
@@ -50,8 +52,10 @@ export class World {
 
   worldGroup: Group | null = null;
   player: Group | null = null;
-  playerLegs: Group[] = [];
-  playerSword: Mesh | null = null;
+  playerRig: PlayerRig | null = null;
+  playerLegs: Object3D[] = [];
+  playerSword: Group | null = null;
+  playerAttacking = false;
   slashArc: Mesh | null = null;
 
   hemi!: HemisphereLight;
@@ -95,7 +99,8 @@ export class World {
     craterY: number;
   } | null = null;
 
-  villageFx: VillageFxState = { fire: null, bell: null, bellSwing: 0, smoke: [] };
+  villageFx: VillageFxState = { fire: null, bell: null, bellSwing: 0, bellRing: 0, smoke: [] };
+  villageAssembly: VillageAssemblyState = { phase: 'idle', timer: 0, line: 0, cooldown: 0 };
   farmPlots: FarmPlotRuntime[] = [];
   farmFx: FarmFxRuntime[] = [];
   horses: HorseRuntime[] = [];
@@ -141,7 +146,8 @@ export class World {
     this.waterMats = [];
     this.flowTexs = [];
     this.volcanoFx = null;
-    this.villageFx = { fire: null, bell: null, bellSwing: 0, smoke: [] };
+    this.villageFx = { fire: null, bell: null, bellSwing: 0, bellRing: 0, smoke: [] };
+    this.villageAssembly = { phase: 'idle', timer: 0, line: 0, cooldown: 0 };
     this.farmPlots = [];
     this.farmFx = [];
     this.horses = [];

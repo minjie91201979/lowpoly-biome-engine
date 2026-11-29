@@ -18,6 +18,11 @@ export interface GameState {
   defeated: boolean;
   /** 群系 chunk 动态加载 / 构建中 */
   loadingBiome: boolean;
+  interactHint: string | null;
+  interactDetail: string | null;
+  interactConfirm: { id: string; title: string; body: string } | null;
+  speechSpeaker: string | null;
+  speechText: string | null;
 }
 
 export function createGameState(): GameState {
@@ -37,5 +42,10 @@ export function createGameState(): GameState {
     kills: 0,
     defeated: false,
     loadingBiome: true,
+    interactHint: null,
+    interactDetail: null,
+    interactConfirm: null,
+    speechSpeaker: null,
+    speechText: null,
   };
 }

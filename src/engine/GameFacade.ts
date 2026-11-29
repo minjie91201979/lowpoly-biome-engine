@@ -1,5 +1,6 @@
 import { BIOMES } from './config/biomes';
 import { COMBAT } from './config/combat';
+import { startVillageAssembly } from './scene/village/assembly';
 import type { SceneManager } from './scene/SceneManager';
 import { respawnAnimals } from './scene/spawn/animals';
 import { respawnBirds } from './scene/spawn/birds';
@@ -50,6 +51,20 @@ export class GameFacade {
     this.emitHud();
   }
 
+  confirmInteract(): void {
+    const c = this.state.interactConfirm;
+    if (!c) return;
+    if (c.id === 'bell') startVillageAssembly(this.world, this.state);
+    this.state.interactConfirm = null;
+    this.emitHud();
+  }
+
+  cancelInteract(): void {
+    if (!this.state.interactConfirm) return;
+    this.state.interactConfirm = null;
+    this.emitHud();
+  }
+
   getState(): Readonly<GameState> {
     return this.state;
   }
@@ -88,6 +103,11 @@ export class GameFacade {
       loadingBiome: this.state.loadingBiome,
       flashLevel: this.combat?.getFlash().level ?? 0,
       flashColor: this.combat?.getFlash().color ?? '#ff2020',
+      interactHint: this.state.interactHint,
+      interactDetail: this.state.interactDetail,
+      interactConfirm: this.state.interactConfirm,
+      speechSpeaker: this.state.speechSpeaker,
+      speechText: this.state.speechText,
     };
   }
 }

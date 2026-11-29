@@ -5,6 +5,8 @@ export const PHYS = {
   maxSlope: 1.2,
   camClearance: 1.8,
   pushIters: 3,
+  /** 脚底相对地面的间隙，避免陷入地形 */
+  footY: 0.02,
 } as const;
 
 export const JUMP = {

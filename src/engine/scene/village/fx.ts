@@ -32,8 +32,12 @@ export function updateVillageFx(dt: number, time: number, world: World): void {
     fx.fire.scale.set(pulse, pulse * (1 + 0.12 * Math.sin(time * 3.4)), pulse);
     fx.fire.rotation.y += dt * 1.6;
   }
+  if (fx.bellRing > 0) fx.bellRing = Math.max(0, fx.bellRing - dt);
   if (fx.bell) {
-    fx.bellSwing = Math.sin(time * 0.9) * 0.045;
+    const ringing = fx.bellRing > 0;
+    const amp = ringing ? 0.32 : 0.045;
+    const spd = ringing ? 7.2 : 0.9;
+    fx.bellSwing = Math.sin(time * spd) * amp;
     fx.bell.rotation.z = fx.bellSwing;
   }
   for (const sk of fx.smoke) {

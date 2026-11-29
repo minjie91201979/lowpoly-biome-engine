@@ -70,6 +70,11 @@ export interface HudSnapshot {
   loadingBiome: boolean;
   flashLevel: number;
   flashColor: string;
+  interactHint: string | null;
+  interactDetail: string | null;
+  interactConfirm: { id: string; title: string; body: string } | null;
+  speechSpeaker: string | null;
+  speechText: string | null;
 }
 
 export type HudListener = (snap: HudSnapshot) => void;

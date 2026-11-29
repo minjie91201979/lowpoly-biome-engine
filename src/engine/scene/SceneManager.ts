@@ -1,5 +1,6 @@
 import { Group, Vector3 } from 'three';
 import type { WebGLRenderer } from 'three';
+import { PHYS } from '../config/physics';
 import { WORLD_LIMIT } from '../config/world';
 import { disposeObject } from '../core/dispose';
 import type { CombatSystem } from '../systems/CombatSystem';
@@ -105,7 +106,7 @@ export class SceneManager {
     spawn.z = Math.max(-WORLD_LIMIT, Math.min(WORLD_LIMIT, spawn.z));
     player.position.set(
       spawn.x,
-      this.world.surfaceHeightAt(spawn.x, spawn.z) + 0.14,
+      this.world.surfaceHeightAt(spawn.x, spawn.z) + PHYS.footY,
       spawn.z,
     );
     this.world.yaw = s.yaw;

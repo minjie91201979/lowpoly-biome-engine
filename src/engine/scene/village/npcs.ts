@@ -1,6 +1,25 @@
-/** 村民 NPC：游走 + 摆臂摆腿 */
-import { Group, Mesh, Vector3 } from 'three';
-import { STABLE_PADDOCK, STABLE_REGION } from '../../config/village';
+/** 村民 NPC：游走 + 摆臂摆腿；靠近时头顶浮动名牌 */
+import {
+  CanvasTexture,
+  Group,
+  Mesh,
+  MeshBasicMaterial,
+  PlaneGeometry,
+  Sprite,
+  SpriteMaterial,
+  SRGBColorSpace,
+  Vector3,
+} from 'three';
+import { INTERACT } from '../../config/interact';
+import { linesForNpc } from '../../config/npc-dialogue';
+import {
+  CHIEF_NAME,
+  KEEPER_NAME,
+  NPC_NAME_SHOW_DIST,
+  RESIDENT_NAMES,
+  STABLE_PADDOCK,
+  STABLE_REGION,
+} from '../../config/village';
 import { rand } from '../../core/math';
 import { moveWithCollision } from '../../systems/Physics';
 import type { World } from '../../world/World';
@@ -149,16 +168,132 @@ export function makeHorseKeeper(): Group {
   return g;
 }
 
-function newVillagerTarget(a: VillagerRuntime): void {
+function residentNameAt(index: number): string {
+  const n = RESIDENT_NAMES.length;
+  const base = RESIDENT_NAMES[index % n]!;
+  const gen = Math.floor(index / n);
+  return gen === 0 ? base : `${base}${gen + 1}`;
+}
+
+function makeNameplate(name: string): Group {
+  const canvas = document.createElement('canvas');
+  canvas.width = 512;
+  canvas.height = 192;
+  const ctx = canvas.getContext('2d');
+  if (!ctx) throw new Error('nameplate canvas');
+  ctx.fillStyle = '#c9a66a';
+  ctx.fillRect(0, 0, 512, 192);
+  ctx.strokeStyle = '#5a3a1c';
+  ctx.lineWidth = 16;
+  ctx.strokeRect(8, 8, 496, 176);
+  ctx.fillStyle = '#2a1810';
+  ctx.font = 'bold 108px "Microsoft YaHei","PingFang SC","Noto Sans SC",sans-serif';
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.fillText(name, 256, 102);
+  const tex = new CanvasTexture(canvas);
+  tex.colorSpace = SRGBColorSpace;
+  tex.needsUpdate = true;
+
+  const g = new Group();
+  VBBox(g, VBM(0x8a6238), 2.35, 1.05, 0.1, 0, 0, 0);
+  VBBox(g, VBM(0x5a3a1c), 2.45, 1.15, 0.06, 0, 0, -0.04);
+  const face = new Mesh(
+    new PlaneGeometry(2.15, 0.88),
+    new MeshBasicMaterial({ map: tex, toneMapped: false }),
+  );
+  face.position.set(0, 0, 0.07);
+  g.add(face);
+  return g;
+}
+
+/** 头顶浮动名牌：白底黑字 + 下箭头，Sprite 始终朝向相机 */
+function makeOverheadNameLabel(name: string): Sprite {
+  const canvas = document.createElement('canvas');
+  canvas.width = 384;
+  canvas.height = 160;
+  const ctx = canvas.getContext('2d');
+  if (!ctx) throw new Error('overhead name canvas');
+  ctx.clearRect(0, 0, 384, 160);
+
+  const boxW = 300;
+  const boxH = 78;
+  const boxX = (384 - boxW) / 2;
+  const boxY = 18;
+  ctx.fillStyle = '#ffffff';
+  ctx.strokeStyle = '#222222';
+  ctx.lineWidth = 6;
+  ctx.beginPath();
+  ctx.roundRect(boxX, boxY, boxW, boxH, 12);
+  ctx.fill();
+  ctx.stroke();
+
+  ctx.fillStyle = '#111111';
+  ctx.font = 'bold 52px "Microsoft YaHei","PingFang SC","Noto Sans SC",sans-serif';
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.fillText(name, 192, boxY + boxH / 2 + 2);
+
+  // 下箭头指向 NPC
+  ctx.beginPath();
+  ctx.moveTo(192, 118);
+  ctx.lineTo(168, 100);
+  ctx.lineTo(216, 100);
+  ctx.closePath();
+  ctx.fillStyle = '#ffffff';
+  ctx.fill();
+  ctx.strokeStyle = '#222222';
+  ctx.lineWidth = 4;
+  ctx.stroke();
+
+  const tex = new CanvasTexture(canvas);
+  tex.colorSpace = SRGBColorSpace;
+  tex.needsUpdate = true;
+  const mat = new SpriteMaterial({
+    map: tex,
+    transparent: true,
+    depthTest: false,
+    depthWrite: false,
+    toneMapped: false,
+  });
+  const sprite = new Sprite(mat);
+  sprite.scale.set(2.6, 1.08, 1);
+  sprite.visible = false;
+  sprite.renderOrder = 20;
+  return sprite;
+}
+
+function hangNameplate(house: Group, name: string): void {
+  const doorZ = Number(house.userData.doorZ ?? 4);
+  const doorH = Number(house.userData.doorH ?? 2.3);
+  const plate = makeNameplate(name);
+  plate.position.set(0, 0.9 + doorH + 0.62, doorZ + 0.18);
+  house.add(plate);
+}
+
+function spawnAtDoor(world: World, house: Group, mesh: Group): void {
+  const doorZ = Number(house.userData.doorZ ?? 4) + 2.2;
+  const off = new Vector3(0, 0, doorZ).applyEuler(house.rotation);
+  const x = house.position.x + off.x;
+  const z = house.position.z + off.z;
+  mesh.position.set(x, world.surfaceHeightAt(x, z), z);
+  mesh.rotation.y = house.rotation.y;
+}
+
+export function newVillagerTarget(a: VillagerRuntime): void {
   for (let t = 0; t < 16; t++) {
-    if (a.isChief) {
-      const u = rand(0, 1);
-      a.target.x = -78 * u + rand(-12, 12);
-      a.target.z = -84 * u + rand(-12, 12);
-    } else if (a.isKeeper) {
+    if (a.isKeeper) {
       a.target.x = rand(STABLE_PADDOCK.x0 + 2, STABLE_PADDOCK.x1 - 2);
       a.target.z = rand(STABLE_PADDOCK.z0 + 1.5, STABLE_PADDOCK.z1 - 1.5);
       return;
+    }
+    if (a.homeX !== undefined && a.homeZ !== undefined && Math.random() < 0.65) {
+      a.target.x = a.homeX + rand(-16, 16);
+      a.target.z = a.homeZ + rand(-16, 16);
+    } else if (a.isChief) {
+      const u = rand(0, 1);
+      a.target.x = -78 * u + rand(-12, 12);
+      a.target.z = -84 * u + rand(-12, 12);
     } else {
       a.target.x = rand(-96, 104);
       a.target.z = rand(-92, 122);
@@ -169,76 +304,148 @@ function newVillagerTarget(a: VillagerRuntime): void {
     if (a.target.x < -104 || a.target.x > 112 || a.target.z < -100 || a.target.z > 128) continue;
     return;
   }
-  a.target.x = rand(-14, 14);
-  a.target.z = rand(-14, 14);
+  a.target.x = a.homeX ?? rand(-14, 14);
+  a.target.z = a.homeZ ?? rand(-14, 14);
 }
 
-export function buildVillageNPCs(world: World, group: Group): void {
-  world.villagers = [];
-  const spot = new Vector3();
-  for (let i = 0; i < VILLAGER_STYLES.length; i++) {
-    const mesh = makeVillager(i);
-    for (let t = 0; t < 20; t++) {
-      spot.set(rand(-96, 104), 0, rand(-92, 122));
-      if (inFarmPlot(spot.x, spot.z, 1.5)) continue;
-      if (inStableRegion(spot.x, spot.z, 2)) continue;
-      if (villageBuildingDist(spot.x, spot.z) < 13) continue;
-      break;
-    }
-    mesh.position.set(spot.x, world.surfaceHeightAt(spot.x, spot.z), spot.z);
-    mesh.rotation.y = rand(0, 6.28);
-    group.add(mesh);
-    const v: VillagerRuntime = {
-      mesh,
-      isChief: false,
-      target: { x: 0, z: 0 },
-      speed: rand(1.6, 2.5),
-      wait: rand(0, 2),
-      phase: rand(0, 6.28),
-      walk: rand(0, 6.28),
-      moving: 0,
-    };
-    newVillagerTarget(v);
-    world.villagers.push(v);
-  }
-  const chief = makeChief();
-  chief.position.set(rand(-8, 8), world.surfaceHeightAt(0, -14) + 0.02, -14);
-  group.add(chief);
-  const cv: VillagerRuntime = {
-    mesh: chief,
-    isChief: true,
-    target: { x: 0, z: 0 },
-    speed: 1.3,
-    wait: 0,
+function pushVillager(
+  world: World,
+  group: Group,
+  mesh: Group,
+  name: string,
+  opts: {
+    isChief: boolean;
+    isKeeper?: boolean;
+    homeX?: number;
+    homeZ?: number;
+    speed: number;
+    wait: number;
+  },
+): void {
+  const labelBaseY = opts.isChief ? 4.6 : opts.isKeeper ? 3.6 : 3.4;
+  const nameLabel = makeOverheadNameLabel(name);
+  nameLabel.position.set(0, labelBaseY, 0);
+  mesh.add(nameLabel);
+  group.add(mesh);
+  const v: VillagerRuntime = {
+    mesh,
+    name,
+    nameLabel,
+    labelBaseY,
+    isChief: opts.isChief,
+    isKeeper: opts.isKeeper,
+    homeX: opts.homeX,
+    homeZ: opts.homeZ,
+    target: { x: mesh.position.x, z: mesh.position.z },
+    speed: opts.speed,
+    wait: opts.wait,
     phase: rand(0, 6.28),
-    walk: 0,
+    walk: rand(0, 6.28),
     moving: 0,
+    lines: linesForNpc(name),
+    talkHold: 0,
   };
-  newVillagerTarget(cv);
-  world.villagers.push(cv);
+  newVillagerTarget(v);
+  world.villagers.push(v);
+}
+
+export function buildVillageNPCs(world: World, group: Group, houses: Group[]): void {
+  world.villagers = [];
+  let residentIdx = 0;
+  for (const house of houses) {
+    const isChief = !!house.userData.isChief;
+    const name = isChief ? CHIEF_NAME : residentNameAt(residentIdx++);
+    hangNameplate(house, name);
+    const mesh = isChief ? makeChief() : makeVillager(residentIdx + (isChief ? 0 : 2));
+    spawnAtDoor(world, house, mesh);
+    pushVillager(world, group, mesh, name, {
+      isChief,
+      homeX: house.position.x,
+      homeZ: house.position.z,
+      speed: isChief ? 1.3 : rand(1.6, 2.5),
+      wait: rand(0, 2),
+    });
+  }
 
   const keeper = makeHorseKeeper();
-  keeper.position.set(-96, STABLE_REGION.y + 0.46, 33);
-  group.add(keeper);
-  const kv: VillagerRuntime = {
-    mesh: keeper,
+  keeper.position.set(
+    (STABLE_PADDOCK.x0 + STABLE_PADDOCK.x1) / 2,
+    STABLE_REGION.y + 0.46,
+    (STABLE_PADDOCK.z0 + STABLE_PADDOCK.z1) / 2,
+  );
+  pushVillager(world, group, keeper, KEEPER_NAME, {
     isChief: false,
     isKeeper: true,
-    target: { x: 0, z: 0 },
     speed: 1.5,
     wait: 1,
-    phase: rand(0, 6.28),
-    walk: 0,
-    moving: 0,
-  };
-  newVillagerTarget(kv);
-  world.villagers.push(kv);
+  });
+}
+
+function stepToward(
+  world: World,
+  v: VillagerRuntime,
+  tx: number,
+  tz: number,
+  dt: number,
+  speedMul: number,
+  arrive: number,
+): void {
+  const p = v.mesh.position;
+  const dx = tx - p.x;
+  const dz = tz - p.z;
+  const dist = Math.hypot(dx, dz);
+  if (dist < arrive) {
+    v.moving = 0;
+    return;
+  }
+  const step = Math.min(v.speed * speedMul * dt, dist);
+  const bx = p.x;
+  const bz = p.z;
+  moveWithCollision(world, p, (dx / dist) * step, (dz / dist) * step, 0.55, v.mesh);
+  if (Math.abs(p.x - bx) + Math.abs(p.z - bz) < step * 0.15) {
+    v.stuck = (v.stuck ?? 0) + dt;
+    if (v.stuck > 0.8) {
+      v.stuck = 0;
+      p.x += (Math.random() - 0.5) * 0.6;
+      p.z += (Math.random() - 0.5) * 0.6;
+    }
+  } else v.stuck = 0;
+  v.mesh.rotation.y = Math.atan2(dx, dz);
+  v.moving = 1;
 }
 
 export function updateVillagers(dt: number, time: number, world: World): void {
+  const player = world.player;
+  const px = player?.position.x ?? 0;
+  const pz = player?.position.z ?? 0;
+  const showDist2 = NPC_NAME_SHOW_DIST * NPC_NAME_SHOW_DIST;
+  const phase = world.villageAssembly.phase;
+  let chiefX = 0;
+  let chiefZ = 0;
+  if (phase === 'speech') {
+    for (const c of world.villagers) {
+      if (c.isChief) {
+        chiefX = c.mesh.position.x;
+        chiefZ = c.mesh.position.z;
+        break;
+      }
+    }
+  }
+
   for (const v of world.villagers) {
     const p = v.mesh.position;
-    if (v.wait > 0) {
+    if (v.talkHold > 0) v.talkHold = Math.max(0, v.talkHold - dt);
+    if (phase === 'speech') {
+      v.talkHold = 0;
+      v.moving = 0;
+      if (v.isChief) v.mesh.rotation.y = 0;
+      else v.mesh.rotation.y = Math.atan2(chiefX - p.x, chiefZ - p.z);
+    } else if (v.talkHold > 0 && player) {
+      v.moving = 0;
+      v.mesh.rotation.y = Math.atan2(px - p.x, pz - p.z);
+    } else if (phase === 'gather' && v.assembleX !== undefined && v.assembleZ !== undefined) {
+      stepToward(world, v, v.assembleX, v.assembleZ, dt, INTERACT.gatherSpeedMul, 1.1);
+    } else if (v.wait > 0) {
       v.wait -= dt;
       v.moving = 0;
     } else {
@@ -249,19 +456,7 @@ export function updateVillagers(dt: number, time: number, world: World): void {
         v.wait = rand(1.5, 4.5);
         newVillagerTarget(v);
       } else {
-        const step = Math.min(v.speed * dt, dist);
-        const bx = p.x;
-        const bz = p.z;
-        moveWithCollision(world, p, (dx / dist) * step, (dz / dist) * step, 0.55, v.mesh);
-        if (Math.abs(p.x - bx) + Math.abs(p.z - bz) < step * 0.15) {
-          v.stuck = (v.stuck ?? 0) + dt;
-          if (v.stuck > 0.8) {
-            newVillagerTarget(v);
-            v.stuck = 0;
-          }
-        } else v.stuck = 0;
-        v.mesh.rotation.y = Math.atan2(dx, dz);
-        v.moving = 1;
+        stepToward(world, v, v.target.x, v.target.z, dt, 1, 2.2);
       }
     }
     p.y = v.isKeeper ? STABLE_REGION.y + 0.46 : world.surfaceHeightAt(p.x, p.z);
@@ -273,13 +468,27 @@ export function updateVillagers(dt: number, time: number, world: World): void {
       legs[j]!.rotation.x = sw * (j === 0 ? 1 : -1) * 0.5 * v.moving;
     }
     if (arms) {
-      for (let k2 = 0; k2 < arms.length; k2++) {
-        const idleAmp = v.isKeeper ? 0.2 : 0.04;
-        arms[k2]!.rotation.x =
-          -sw * (k2 === 0 ? 1 : -1) * 0.4 * v.moving +
-          (v.moving ? 0 : Math.sin(time * (v.isKeeper ? 2.6 : 1.6) + v.phase + k2) * idleAmp);
+      if (phase === 'speech' && v.isChief) {
+        arms[0]!.rotation.x = 0.12;
+        arms[1]!.rotation.x = -1.2 + Math.sin(time * 2.4) * 0.14;
+      } else {
+        for (let k2 = 0; k2 < arms.length; k2++) {
+          const idleAmp = v.isKeeper ? 0.2 : 0.04;
+          arms[k2]!.rotation.x =
+            -sw * (k2 === 0 ? 1 : -1) * 0.4 * v.moving +
+            (v.moving ? 0 : Math.sin(time * (v.isKeeper ? 2.6 : 1.6) + v.phase + k2) * idleAmp);
+        }
       }
     }
     v.mesh.rotation.z = sw * 0.04 * v.moving;
+
+    const near =
+      !!player && (p.x - px) * (p.x - px) + (p.z - pz) * (p.z - pz) <= showDist2;
+    v.nameLabel.visible = near;
+    if (near) {
+      // 名牌挂在 mesh 下，抵消 body 的轻微侧倾；上下浮动
+      v.nameLabel.position.y = v.labelBaseY + Math.sin(time * 2.4 + v.phase) * 0.14;
+      v.nameLabel.rotation.set(0, 0, 0);
+    }
   }
 }

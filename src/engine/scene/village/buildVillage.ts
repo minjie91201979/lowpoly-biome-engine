@@ -13,13 +13,16 @@ import {
   type Object3D,
 } from 'three';
 import {
+  VILLAGE_CHURCH,
+  VILLAGE_CHURCH_WOODS,
   VILLAGE_FLAT,
+  VILLAGE_GRAVEYARD,
   VILLAGE_PATHS,
   VILLAGE_SQUARE,
 } from '../../config/village';
 import { clamp, rand } from '../../core/math';
 import type { World } from '../../world/World';
-import { inStableRegion, villageBuildingDist } from './query';
+import { inChurchWoods, inGraveyardRegion, inStableRegion, villageBuildingDist } from './query';
 import {
   buildVillagePlaza,
   decorateBigTree,
@@ -28,17 +31,22 @@ import {
   makeBlacksmith,
   makeGeneralStore,
   makeStoneLantern,
+  addMeshRoofStand,
+  addRoofStand,
+  makeVillageChurch,
   makeVillageGate,
   makeVillageHouse,
   makeWell,
 } from './buildings';
 import { buildFarm } from './farm';
 import { makeSmokePuff } from './fx';
+import { buildChurchGraveyard } from './graveyard';
 import { buildVillageNPCs } from './npcs';
 import { buildVillagePathSegment, distAlongPaths, villageRoadSpans } from './paths';
 import { buildStable } from './stable';
 
-function layRoadsideHouses(world: World, group: Group, dummy: Object3D): void {
+function layRoadsideHouses(world: World, group: Group, dummy: Object3D): Group[] {
+  const homes: Group[] = [];
   const occupied: Array<[number, number, number]> = [
     [-78, -84, 12],
     [82, -86, 12],
@@ -47,9 +55,18 @@ function layRoadsideHouses(world: World, group: Group, dummy: Object3D): void {
     [-80, 92, 9],
     [-18, 104, 9],
     [92, 96, 14],
+    [VILLAGE_CHURCH.x, VILLAGE_CHURCH.z, 18],
+    [VILLAGE_CHURCH.x, VILLAGE_CHURCH.z + 18, 14],
+    [VILLAGE_GRAVEYARD.x, VILLAGE_GRAVEYARD.z, 18],
+    [VILLAGE_CHURCH_WOODS.x, VILLAGE_CHURCH_WOODS.z, 16],
   ];
   const clear = (px: number, pz: number, r: number): boolean => {
     if (inStableRegion(px, pz, r + 3)) return false;
+    if (inGraveyardRegion(px, pz, r + 2) || inChurchWoods(px, pz, r + 2)) return false;
+    // 教堂本体 + 门前前坪不刷路边房
+    if (Math.abs(px - VILLAGE_CHURCH.x) < 16 + r && pz > VILLAGE_CHURCH.z - 14 && pz < -20) {
+      return false;
+    }
     for (const o of occupied) {
       if (Math.hypot(px - o[0], pz - o[1]) < o[2] + r) return false;
     }
@@ -98,6 +115,7 @@ function layRoadsideHouses(world: World, group: Group, dummy: Object3D): void {
             st.rotation.y = rotToRoad;
             group.add(st);
             world.addCollider(px, pz, 6.2, world.heightAt(px, pz) + 1.0);
+            addRoofStand(world, px, pz, world.heightAt(px, pz) + 0.1, 9.4, 7.2, 5.0, 1.6, 0);
           } else {
             const pal = HOUSE_PAL[Math.floor(rand(0, HOUSE_PAL.length))]!;
             const hh = makeVillageHouse(
@@ -116,7 +134,9 @@ function layRoadsideHouses(world: World, group: Group, dummy: Object3D): void {
             hh.position.set(px, world.heightAt(px, pz) + 0.1, pz);
             hh.rotation.y = rotToRoad;
             group.add(hh);
+            homes.push(hh);
             world.addCollider(px, pz, 5.4, world.heightAt(px, pz) + 1.0);
+            addMeshRoofStand(world, hh);
           }
           occupied.push([px, pz, 7.5]);
         }
@@ -129,6 +149,7 @@ function layRoadsideHouses(world: World, group: Group, dummy: Object3D): void {
     if (P[0] === 0 && P[1] === 126) continue;
     layOnRoad(P);
   }
+  return homes;
 }
 
 function buildForestPatch(world: World, group: Group): void {
@@ -184,6 +205,7 @@ function buildRoadsideFences(world: World, group: Group, dummy: Object3D): void 
         const cz = P[1] + dz * t2;
         if (Math.hypot(cx, cz) < VILLAGE_SQUARE.r - 2) continue;
         if (villageBuildingDist(cx, cz) < 14) continue;
+        if (inGraveyardRegion(cx, cz, 3) || inChurchWoods(cx, cz, 3)) continue;
         let od = 1e9;
         for (let pj = 0; pj < VILLAGE_PATHS.length; pj++) {
           if (pj === pi) continue;
@@ -396,7 +418,8 @@ function buildPerimeterFence(world: World, group: Group, dummy: Object3D): void 
 }
 
 export function buildVillage(world: World, group: Group, dummy: Object3D): void {
-  world.villageFx = { fire: null, bell: null, bellSwing: 0, smoke: [] };
+  world.villageFx = { fire: null, bell: null, bellSwing: 0, bellRing: 0, smoke: [] };
+  world.villageAssembly = { phase: 'idle', timer: 0, line: 0, cooldown: 0 };
   world.farmPlots = [];
   world.farmFx = [];
   world.horses = [];
@@ -435,6 +458,7 @@ export function buildVillage(world: World, group: Group, dummy: Object3D): void 
   bellTower.position.set(7, sqY, -5);
   group.add(bellTower);
   world.addCollider(7, -5, 2.9, sqY + 1.0);
+  addRoofStand(world, 7, -5, sqY, 5.2, 5.2, 14.0, 4.4, 0);
   world.villageFx.bell = bellTower.userData.bell as Group;
 
   for (const L of [
@@ -453,6 +477,22 @@ export function buildVillage(world: World, group: Group, dummy: Object3D): void 
   well.position.set(12, sqY, 10);
   group.add(well);
   world.addCollider(12, 10, 1.8, sqY + 1.2);
+
+  const church = makeVillageChurch(dummy);
+  church.position.set(VILLAGE_CHURCH.x, VILLAGE_CHURCH.y, VILLAGE_CHURCH.z);
+  church.rotation.y = 0;
+  group.add(church);
+  world.addCollider(VILLAGE_CHURCH.x, VILLAGE_CHURCH.z, 11.5, VILLAGE_CHURCH.y + 1.2);
+  addRoofStand(world, VILLAGE_CHURCH.x, VILLAGE_CHURCH.z, VILLAGE_CHURCH.y, 14.2, 20.4, 6.6, 7.2, 1.05);
+  const fountainZ = (church.userData.fountainZ as number | undefined) ?? 17.5;
+  const fountainR = (church.userData.fountainR as number | undefined) ?? 2.6;
+  world.addCollider(
+    VILLAGE_CHURCH.x,
+    VILLAGE_CHURCH.z + fountainZ,
+    fountainR,
+    VILLAGE_CHURCH.y + 1.4,
+  );
+  buildChurchGraveyard(world, group, dummy);
 
   for (let bn = 0; bn < 4; bn++) {
     const ba = (bn * Math.PI) / 2 + 0.5;
@@ -475,7 +515,9 @@ export function buildVillage(world: World, group: Group, dummy: Object3D): void 
   chief.position.set(-78, VILLAGE_FLAT[1]!.y, -84);
   chief.rotation.y = 0.747;
   group.add(chief);
+  const homes: Group[] = [chief];
   world.addCollider(-78, -84, 8.0, VILLAGE_FLAT[1]!.y + 1.0);
+  addMeshRoofStand(world, chief);
   {
     const sm = new Vector3(3.77, 8.4, -2.2);
     sm.applyEuler(chief.rotation);
@@ -488,18 +530,22 @@ export function buildVillage(world: World, group: Group, dummy: Object3D): void 
   shrine.rotation.y = -0.761;
   group.add(shrine);
   world.addCollider(82, -86, 8.5, VILLAGE_FLAT[2]!.y + 1.2);
+  addRoofStand(world, 82, -86, VILLAGE_FLAT[2]!.y, 12.4, 8.4, 4.3, 4.8, 1.1);
 
   const home = makeVillageHouse({ style: 'villager', wall: 0xd8ccae, w: 9, d: 7.5, h: 3.8, roofH: 2.8 }, dummy);
   home.position.set(-86, VILLAGE_FLAT[3]!.y, -6);
   home.rotation.y = 1.504;
   group.add(home);
+  homes.push(home);
   world.addCollider(-86, -6, 6.0, VILLAGE_FLAT[3]!.y + 1.0);
+  addMeshRoofStand(world, home);
 
   const gate = makeVillageGate(dummy);
   gate.position.set(96, VILLAGE_FLAT[4]!.y, 8);
   gate.rotation.y = Math.PI / 2;
   group.add(gate);
   world.addCollider(96, 8, 4.6, VILLAGE_FLAT[4]!.y + 1.0);
+  addRoofStand(world, 96, 8, VILLAGE_FLAT[4]!.y, 9.5, 3.2, 8.0, 2.2, 0);
   buildVillagePathSegment(world, group, 96, 8, 178, 8, 1);
 
   const smithy = makeBlacksmith(dummy);
@@ -507,6 +553,7 @@ export function buildVillage(world: World, group: Group, dummy: Object3D): void 
   smithy.rotation.y = 2.426;
   group.add(smithy);
   world.addCollider(-80, 92, 6.6, VILLAGE_FLAT[5]!.y + 1.0);
+  addRoofStand(world, -80, 92, VILLAGE_FLAT[5]!.y, 12.2, 8.2, 5.0, 2.3, 0.8);
   world.villageFx.fire = smithy.userData.fire as Mesh;
   {
     const sm = new Vector3(0, 9.7, -2.0);
@@ -520,8 +567,9 @@ export function buildVillage(world: World, group: Group, dummy: Object3D): void 
   store.rotation.y = 2.972;
   group.add(store);
   world.addCollider(-18, 104, 6.2, VILLAGE_FLAT[6]!.y + 1.0);
+  addRoofStand(world, -18, 104, VILLAGE_FLAT[6]!.y, 9.4, 7.2, 5.0, 1.6, 0);
 
-  layRoadsideHouses(world, group, dummy);
+  homes.push(...layRoadsideHouses(world, group, dummy));
   buildForestPatch(world, group);
 
   for (const P of VILLAGE_PATHS) {
@@ -532,5 +580,5 @@ export function buildVillage(world: World, group: Group, dummy: Object3D): void 
 
   buildFarm(world, group);
   buildStable(world, group, dummy);
-  buildVillageNPCs(world, group);
+  buildVillageNPCs(world, group, homes);
 }

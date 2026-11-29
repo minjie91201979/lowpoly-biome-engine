@@ -1,7 +1,7 @@
 /** 引擎入口：组装 Systems / 主循环 / Facade；React 只调用 start/stop */
 import { Input } from './input/Input';
 import { Time } from './loop/Time';
-import { buildPlayer } from './presentation/PlayerView';
+import { buildPlayer, disposePlayer } from './presentation/PlayerView';
 import { RendererHost } from './presentation/RendererHost';
 import { SceneManager } from './scene/SceneManager';
 import { AnimalSystem } from './systems/AnimalSystem';
@@ -10,6 +10,7 @@ import { BiomeFxSystem } from './systems/BiomeFxSystem';
 import { BirdSystem } from './systems/BirdSystem';
 import { CameraSystem } from './systems/CameraSystem';
 import { CombatSystem } from './systems/CombatSystem';
+import { InteractSystem } from './systems/InteractSystem';
 import { PlainsFxSystem } from './systems/PlainsFxSystem';
 import { PlayerSystem } from './systems/PlayerSystem';
 import { VillageSystem } from './systems/VillageSystem';
@@ -36,6 +37,7 @@ export class Game {
   private readonly birdSys = new BirdSystem();
   private readonly combatSys = new CombatSystem();
   private readonly villageSys = new VillageSystem();
+  private readonly interactSys = new InteractSystem();
 
   private raf = 0;
   private running = false;
@@ -84,6 +86,7 @@ export class Game {
       this.animalSys.update(dt, this.world, this.state, time);
       this.birdSys.update(dt, this.world, this.state, time);
       this.plainsFxSys.update(dt, this.world, this.state, time);
+      this.interactSys.update(dt, this.world, this.state, this.input);
       this.villageSys.update(dt, this.world, this.state, time);
       this.biomeFxSys.update(dt, this.world, this.state, time);
       this.atmosphereSys.update(dt, this.world, this.state);
@@ -99,7 +102,7 @@ export class Game {
       }
 
       this.hudClock += dt;
-      if (this.hudClock > 0.1) {
+      if (this.hudClock > 0.1 || this.interactSys.consumeDirty()) {
         this.hudClock = 0;
         this.facade.emitHud();
       }
@@ -118,5 +121,6 @@ export class Game {
     this.rendererHost?.dispose(this.world);
     this.rendererHost = null;
     this.sceneManager = null;
+    disposePlayer(this.world);
   }
 }
