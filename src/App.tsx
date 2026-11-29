@@ -1,0 +1,59 @@
+import { useEffect, useMemo, useState } from 'react';
+import { Game } from './engine/Game';
+import type { HudSnapshot } from './engine/types';
+import { CanvasHost } from './ui/CanvasHost';
+import { Hud } from './ui/Hud';
+import { Panel } from './ui/Panel';
+import './ui/styles.css';
+
+const EMPTY: HudSnapshot = {
+  biomeId: 'plains',
+  biomeName: '平原草原',
+  hp: 100,
+  maxHp: 100,
+  kills: 0,
+  monsterCount: 0,
+  animalCount: 14,
+  birdCount: 12,
+  fps: 0,
+  time: 12,
+  camHeight: 11,
+  light: 1,
+  fog: 0.006,
+  animalSpeed: 1,
+  birdSpeed: 1,
+  defeated: false,
+  loadingBiome: true,
+  flashLevel: 0,
+  flashColor: '#ff2020',
+};
+
+export default function App() {
+  const game = useMemo(() => new Game(), []);
+  const [snap, setSnap] = useState<HudSnapshot>(EMPTY);
+
+  useEffect(() => game.facade.subscribeHud(setSnap), [game]);
+
+  return (
+    <div className="app">
+      <CanvasHost game={game} />
+      <Panel facade={game.facade} snap={snap} />
+      <Hud snap={snap} />
+      <div
+        className="flash"
+        style={{ opacity: snap.flashLevel, background: snap.flashColor }}
+      />
+      {snap.defeated && (
+        <div className="defeat">
+          已倒下
+          <small>按 R 复活</small>
+        </div>
+      )}
+      {snap.loadingBiome && (
+        <div className="biome-loading" aria-live="polite">
+          正在加载群系…
+        </div>
+      )}
+    </div>
+  );
+}

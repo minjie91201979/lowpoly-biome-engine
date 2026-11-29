@@ -1,0 +1,285 @@
+/** 村民 NPC：游走 + 摆臂摆腿 */
+import { Group, Mesh, Vector3 } from 'three';
+import { STABLE_PADDOCK, STABLE_REGION } from '../../config/village';
+import { rand } from '../../core/math';
+import { moveWithCollision } from '../../systems/Physics';
+import type { World } from '../../world/World';
+import type { VillagerRuntime, VillagerStyle } from './types';
+import { inFarmPlot, inStableRegion, villageBuildingDist } from './query';
+import { VBBox, VBCone, VBCyl, VBIco, VBM } from './prims';
+
+const VILLAGER_STYLES: VillagerStyle[] = [
+  { skin: 0xe8b98a, cloth: 0x4a6fa5, pants: 0x5a4632, hair: 0xe8e4dc, hat: 'straw', tool: 'hoe' },
+  { skin: 0xf0c090, cloth: 0xc95f7c, pants: 0x6b5340, hair: 0x5a3a22, hat: 'scarf', apron: 0xe8dcc0, tool: 'basket' },
+  { skin: 0xd9a06e, cloth: 0x8a4a2e, pants: 0x3a3230, hair: 0x2c2118, hat: 'none', apron: 0x6e4a2e, bulky: 1, tool: 'hammer' },
+  { skin: 0xe8b98a, cloth: 0x8f6db8, pants: 0x4a4038, hair: 0x3a2c1e, hat: 'cap', tool: 'abacus' },
+  { skin: 0xf5cba0, cloth: 0x9fd6a8, pants: 0x7bb984, hair: 0x4a3020, hat: 'braids', dress: 1, tool: 'flowers' },
+  { skin: 0xf0c090, cloth: 0x5fa05a, pants: 0x4a6fa5, hair: 0x2c2118, hat: 'none', tool: 'sword' },
+  { skin: 0xe0b080, cloth: 0x7a5a9e, pants: 0x5a4638, hair: 0xd8d4cc, hat: 'bun', tool: 'cane', hunch: 1 },
+  { skin: 0xf0c090, cloth: 0x7ec8e0, pants: 0x4a6a5a, hair: 0x3a2c1e, hat: 'bamboo', pack: 1 },
+  { skin: 0xd9a06e, cloth: 0xb07a3e, pants: 0x4a4038, hair: 0x2c2118, hat: 'bandana', tool: 'saw', belt: 1 },
+  { skin: 0xf5cba0, cloth: 0xe88a3c, pants: 0xd97a30, hair: 0x5a3a22, hat: 'pigtails', dress: 1, small: 1, tool: 'pumpkin' },
+];
+
+function attachHat(g: Group, S: VillagerStyle, hairM: ReturnType<typeof VBM>): void {
+  if (S.hat === 'straw') {
+    VBCyl(g, VBM(0xd9b45a), 0.78, 0.78, 0.08, 8, 0, 2.92, 0);
+    VBCone(g, VBM(0xc9a24a), 0.45, 0.3, 7, 0, 3.08, 0);
+  } else if (S.hat === 'scarf') {
+    VBBox(g, VBM(0xd95f6a), 0.8, 0.3, 0.74, 0, 2.8, 0);
+  } else if (S.hat === 'cap') {
+    VBBox(g, VBM(0x4a4038), 0.76, 0.24, 0.7, 0, 2.82, 0);
+  } else if (S.hat === 'braids') {
+    VBCone(g, hairM, 0.16, 0.7, 5, -0.42, 2.3, 0.1, 0, 0.35);
+    VBCone(g, hairM, 0.16, 0.7, 5, 0.42, 2.3, 0.1, 0, -0.35);
+  } else if (S.hat === 'bun') {
+    VBIco(g, hairM, 0.2, 0, 2.95, -0.2);
+  } else if (S.hat === 'bamboo') {
+    VBCone(g, VBM(0xc9a86a), 0.85, 0.34, 8, 0, 2.94, 0);
+  } else if (S.hat === 'bandana') {
+    VBBox(g, VBM(0xb5453a), 0.78, 0.22, 0.72, 0, 2.82, 0);
+  } else if (S.hat === 'pigtails') {
+    VBCone(g, hairM, 0.13, 0.5, 5, -0.44, 2.35, 0.12, 0, 0.3);
+    VBCone(g, hairM, 0.13, 0.5, 5, 0.44, 2.35, 0.12, 0, -0.3);
+  }
+}
+
+function attachTool(arms: Group[], tool: string, woodM: ReturnType<typeof VBM>): void {
+  if (tool === 'hoe') {
+    VBCyl(arms[1]!, woodM, 0.05, 0.05, 1.5, 5, 0.05, -0.85, 0.3, Math.PI / 2.6);
+  } else if (tool === 'hammer') {
+    VBBox(arms[1]!, VBM(0x9aa2a8), 0.36, 0.2, 0.22, 0, -0.85, 0.5);
+  } else if (tool === 'flowers') {
+    const fcols = [0xff77a8, 0xf6d25b, 0xffffff];
+    for (let fk = 0; fk < 3; fk++) {
+      VBIco(arms[0]!, VBM(fcols[fk]!), 0.12, (fk - 1) * 0.14, -0.88 + (fk % 2) * 0.08, 0.16);
+    }
+  } else if (tool === 'basket') {
+    VBBox(arms[0]!, VBM(0xa8804e), 0.5, 0.3, 0.4, 0, -0.92, 0.25);
+  }
+}
+
+export function makeVillager(styleIdx: number, toolOverride?: string): Group {
+  const si = styleIdx % VILLAGER_STYLES.length;
+  const S = VILLAGER_STYLES[si]!;
+  const g = new Group();
+  const skinM = VBM(S.skin);
+  const clothM = VBM(S.cloth);
+  const pantsM = VBM(S.pants);
+  const hairM = VBM(S.hair);
+  const woodM = VBM(0x8a6a42);
+  const legs: Group[] = [];
+  for (const s of [-1, 1]) {
+    const hip = new Group();
+    hip.position.set(s * 0.2, 0.95, 0);
+    VBBox(hip, pantsM, 0.3, 0.95, 0.32, 0, -0.48, 0);
+    g.add(hip);
+    legs.push(hip);
+  }
+  if (S.dress) VBCone(g, clothM, 0.75, 1.3, 6, 0, 1.5, 0);
+  else VBBox(g, clothM, 0.95, 1.05, 0.58, 0, 1.5, 0);
+  if (S.apron) VBBox(g, VBM(S.apron), 0.68, 0.72, 0.12, 0, 1.32, 0.33);
+  const arms: Group[] = [];
+  for (const a2 of [-1, 1]) {
+    const sh = new Group();
+    sh.position.set(a2 * 0.62, 1.9, 0);
+    VBBox(sh, clothM, 0.22, 0.8, 0.26, 0, -0.35, 0);
+    VBBox(sh, skinM, 0.21, 0.18, 0.25, 0, -0.78, 0);
+    g.add(sh);
+    arms.push(sh);
+  }
+  VBBox(g, skinM, 0.72, 0.7, 0.66, 0, 2.42, 0);
+  VBBox(g, hairM, 0.78, 0.26, 0.72, 0, 2.76, 0);
+  attachHat(g, S, hairM);
+  if (S.hunch) g.rotation.x = 0.08;
+  const tool = toolOverride ?? S.tool ?? 'none';
+  if (tool !== 'none') attachTool(arms, tool, woodM);
+  g.scale.setScalar(S.small ? 0.8 : S.bulky ? 1.2 : 1.05);
+  g.userData.legs = legs;
+  g.userData.arms = arms;
+  g.traverse((o) => {
+    if (o instanceof Mesh) o.castShadow = true;
+  });
+  return g;
+}
+
+export function makeChief(): Group {
+  const g = new Group();
+  const robeM = VBM(0x2e5e4e);
+  const skinM = VBM(0xe0b080);
+  const beardM = VBM(0xe8e4dc);
+  const jadeM = VBM(0x8fd0a0);
+  const woodM = VBM(0x6e4a2e);
+  const legs: Group[] = [];
+  for (const s of [-1, 1]) {
+    const hip = new Group();
+    hip.position.set(s * 0.2, 1.05, 0);
+    VBBox(hip, robeM, 0.32, 1.05, 0.34, 0, -0.52, 0);
+    g.add(hip);
+    legs.push(hip);
+  }
+  VBCone(g, robeM, 0.9, 1.6, 6, 0, 1.85, 0);
+  VBBox(g, robeM, 1.05, 0.9, 0.62, 0, 2.6, 0);
+  const arms: Group[] = [];
+  for (const a2 of [-1, 1]) {
+    const sh = new Group();
+    sh.position.set(a2 * 0.66, 2.9, 0);
+    VBBox(sh, robeM, 0.3, 0.85, 0.4, 0, -0.4, 0);
+    VBBox(sh, skinM, 0.22, 0.2, 0.26, 0, -0.85, 0.06);
+    g.add(sh);
+    arms.push(sh);
+  }
+  VBBox(g, skinM, 0.78, 0.72, 0.7, 0, 3.55, 0);
+  VBBox(g, beardM, 0.44, 0.8, 0.16, 0, 3.1, 0.4);
+  VBBox(g, jadeM, 0.5, 0.26, 0.5, 0, 4.14, 0);
+  VBCyl(arms[1]!, woodM, 0.055, 0.055, 2.2, 5, 0.05, -1.0, 0.18);
+  g.scale.setScalar(0.9);
+  g.userData.legs = legs;
+  g.userData.arms = arms;
+  g.traverse((o) => {
+    if (o instanceof Mesh) o.castShadow = true;
+  });
+  return g;
+}
+
+export function makeHorseKeeper(): Group {
+  const g = makeVillager(2, 'basket');
+  g.scale.setScalar(1.08);
+  VBCyl(g, VBM(0xd9b45a), 1.02, 1.02, 0.1, 10, 0, 2.99, 0);
+  return g;
+}
+
+function newVillagerTarget(a: VillagerRuntime): void {
+  for (let t = 0; t < 16; t++) {
+    if (a.isChief) {
+      const u = rand(0, 1);
+      a.target.x = -78 * u + rand(-12, 12);
+      a.target.z = -84 * u + rand(-12, 12);
+    } else if (a.isKeeper) {
+      a.target.x = rand(STABLE_PADDOCK.x0 + 2, STABLE_PADDOCK.x1 - 2);
+      a.target.z = rand(STABLE_PADDOCK.z0 + 1.5, STABLE_PADDOCK.z1 - 1.5);
+      return;
+    } else {
+      a.target.x = rand(-96, 104);
+      a.target.z = rand(-92, 122);
+    }
+    if (inFarmPlot(a.target.x, a.target.z, 1.2)) continue;
+    if (inStableRegion(a.target.x, a.target.z, 2)) continue;
+    if (villageBuildingDist(a.target.x, a.target.z) < 12) continue;
+    if (a.target.x < -104 || a.target.x > 112 || a.target.z < -100 || a.target.z > 128) continue;
+    return;
+  }
+  a.target.x = rand(-14, 14);
+  a.target.z = rand(-14, 14);
+}
+
+export function buildVillageNPCs(world: World, group: Group): void {
+  world.villagers = [];
+  const spot = new Vector3();
+  for (let i = 0; i < VILLAGER_STYLES.length; i++) {
+    const mesh = makeVillager(i);
+    for (let t = 0; t < 20; t++) {
+      spot.set(rand(-96, 104), 0, rand(-92, 122));
+      if (inFarmPlot(spot.x, spot.z, 1.5)) continue;
+      if (inStableRegion(spot.x, spot.z, 2)) continue;
+      if (villageBuildingDist(spot.x, spot.z) < 13) continue;
+      break;
+    }
+    mesh.position.set(spot.x, world.surfaceHeightAt(spot.x, spot.z), spot.z);
+    mesh.rotation.y = rand(0, 6.28);
+    group.add(mesh);
+    const v: VillagerRuntime = {
+      mesh,
+      isChief: false,
+      target: { x: 0, z: 0 },
+      speed: rand(1.6, 2.5),
+      wait: rand(0, 2),
+      phase: rand(0, 6.28),
+      walk: rand(0, 6.28),
+      moving: 0,
+    };
+    newVillagerTarget(v);
+    world.villagers.push(v);
+  }
+  const chief = makeChief();
+  chief.position.set(rand(-8, 8), world.surfaceHeightAt(0, -14) + 0.02, -14);
+  group.add(chief);
+  const cv: VillagerRuntime = {
+    mesh: chief,
+    isChief: true,
+    target: { x: 0, z: 0 },
+    speed: 1.3,
+    wait: 0,
+    phase: rand(0, 6.28),
+    walk: 0,
+    moving: 0,
+  };
+  newVillagerTarget(cv);
+  world.villagers.push(cv);
+
+  const keeper = makeHorseKeeper();
+  keeper.position.set(-96, STABLE_REGION.y + 0.46, 33);
+  group.add(keeper);
+  const kv: VillagerRuntime = {
+    mesh: keeper,
+    isChief: false,
+    isKeeper: true,
+    target: { x: 0, z: 0 },
+    speed: 1.5,
+    wait: 1,
+    phase: rand(0, 6.28),
+    walk: 0,
+    moving: 0,
+  };
+  newVillagerTarget(kv);
+  world.villagers.push(kv);
+}
+
+export function updateVillagers(dt: number, time: number, world: World): void {
+  for (const v of world.villagers) {
+    const p = v.mesh.position;
+    if (v.wait > 0) {
+      v.wait -= dt;
+      v.moving = 0;
+    } else {
+      const dx = v.target.x - p.x;
+      const dz = v.target.z - p.z;
+      const dist = Math.hypot(dx, dz);
+      if (dist < 2.2) {
+        v.wait = rand(1.5, 4.5);
+        newVillagerTarget(v);
+      } else {
+        const step = Math.min(v.speed * dt, dist);
+        const bx = p.x;
+        const bz = p.z;
+        moveWithCollision(world, p, (dx / dist) * step, (dz / dist) * step, 0.55, v.mesh);
+        if (Math.abs(p.x - bx) + Math.abs(p.z - bz) < step * 0.15) {
+          v.stuck = (v.stuck ?? 0) + dt;
+          if (v.stuck > 0.8) {
+            newVillagerTarget(v);
+            v.stuck = 0;
+          }
+        } else v.stuck = 0;
+        v.mesh.rotation.y = Math.atan2(dx, dz);
+        v.moving = 1;
+      }
+    }
+    p.y = v.isKeeper ? STABLE_REGION.y + 0.46 : world.surfaceHeightAt(p.x, p.z);
+    v.walk += dt * (v.moving ? 6.2 : 0.9);
+    const sw = Math.sin(v.walk + v.phase);
+    const legs = v.mesh.userData.legs as Group[];
+    const arms = v.mesh.userData.arms as Group[] | undefined;
+    for (let j = 0; j < legs.length; j++) {
+      legs[j]!.rotation.x = sw * (j === 0 ? 1 : -1) * 0.5 * v.moving;
+    }
+    if (arms) {
+      for (let k2 = 0; k2 < arms.length; k2++) {
+        const idleAmp = v.isKeeper ? 0.2 : 0.04;
+        arms[k2]!.rotation.x =
+          -sw * (k2 === 0 ? 1 : -1) * 0.4 * v.moving +
+          (v.moving ? 0 : Math.sin(time * (v.isKeeper ? 2.6 : 1.6) + v.phase + k2) * idleAmp);
+      }
+    }
+    v.mesh.rotation.z = sw * 0.04 * v.moving;
+  }
+}

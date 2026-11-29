@@ -1,0 +1,41 @@
+import { DEFAULT_CAM } from '../config/biomes';
+import type { BiomeId } from '../types';
+
+export interface GameState {
+  biome: BiomeId;
+  time: number;
+  light: number;
+  fog: number;
+  animalCount: number;
+  animalSpeed: number;
+  birdCount: number;
+  birdSpeed: number;
+  camHeight: number;
+  defaultCam: Record<BiomeId, number>;
+  hp: number;
+  maxHp: number;
+  kills: number;
+  defeated: boolean;
+  /** 群系 chunk 动态加载 / 构建中 */
+  loadingBiome: boolean;
+}
+
+export function createGameState(): GameState {
+  return {
+    biome: 'plains',
+    time: 12,
+    light: 1,
+    fog: 0.006,
+    animalCount: 14,
+    animalSpeed: 1,
+    birdCount: 12,
+    birdSpeed: 1,
+    camHeight: 11,
+    defaultCam: { ...DEFAULT_CAM },
+    hp: 100,
+    maxHp: 100,
+    kills: 0,
+    defeated: false,
+    loadingBiome: true,
+  };
+}

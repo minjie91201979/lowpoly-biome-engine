@@ -1,0 +1,122 @@
+/** 引擎入口：组装 Systems / 主循环 / Facade；React 只调用 start/stop */
+import { Input } from './input/Input';
+import { Time } from './loop/Time';
+import { buildPlayer } from './presentation/PlayerView';
+import { RendererHost } from './presentation/RendererHost';
+import { SceneManager } from './scene/SceneManager';
+import { AnimalSystem } from './systems/AnimalSystem';
+import { AtmosphereSystem } from './systems/AtmosphereSystem';
+import { BiomeFxSystem } from './systems/BiomeFxSystem';
+import { BirdSystem } from './systems/BirdSystem';
+import { CameraSystem } from './systems/CameraSystem';
+import { CombatSystem } from './systems/CombatSystem';
+import { PlainsFxSystem } from './systems/PlainsFxSystem';
+import { PlayerSystem } from './systems/PlayerSystem';
+import { VillageSystem } from './systems/VillageSystem';
+import { GameFacade } from './GameFacade';
+import { createGameState } from './world/GameState';
+import { World } from './world/World';
+
+export class Game {
+  readonly state = createGameState();
+  readonly world = new World();
+  readonly facade = new GameFacade(this.state, this.world);
+
+  private readonly time = new Time();
+  private readonly input = new Input();
+  private rendererHost: RendererHost | null = null;
+  private sceneManager: SceneManager | null = null;
+
+  private readonly playerSys = new PlayerSystem();
+  private readonly cameraSys = new CameraSystem();
+  private readonly atmosphereSys = new AtmosphereSystem();
+  private readonly plainsFxSys = new PlainsFxSystem();
+  private readonly biomeFxSys = new BiomeFxSystem();
+  private readonly animalSys = new AnimalSystem();
+  private readonly birdSys = new BirdSystem();
+  private readonly combatSys = new CombatSystem();
+  private readonly villageSys = new VillageSystem();
+
+  private raf = 0;
+  private running = false;
+  private fpsClock = 0;
+  private fpsFrames = 0;
+  private hudClock = 0;
+
+  private onResize = (): void => {
+    this.rendererHost?.resize(this.world);
+  };
+
+  start(canvas: HTMLCanvasElement): void {
+    if (this.running) this.stop();
+    this.running = true;
+
+    this.rendererHost = new RendererHost(canvas);
+    this.atmosphereSys.initLights(this.world);
+    buildPlayer(this.world);
+
+    this.sceneManager = new SceneManager(this.world, this.state, this.rendererHost.renderer);
+    this.sceneManager.bindCombat(this.combatSys);
+    this.facade.bindSceneManager(this.sceneManager);
+    this.facade.bindCombat(this.combatSys);
+
+    this.input.bind(canvas);
+    addEventListener('resize', this.onResize);
+    this.rendererHost.resize(this.world);
+    this.time.reset();
+
+    this.state.loadingBiome = true;
+    this.facade.emitHud();
+    void this.sceneManager.setBiome(this.state.biome).then(() => {
+      if (!this.running) return;
+      this.state.loadingBiome = false;
+      this.atmosphereSys.update(0, this.world, this.state);
+      this.facade.emitHud();
+    });
+
+    const loop = (now: number): void => {
+      if (!this.running) return;
+      const dt = this.time.tick(now);
+      const time = this.time.elapsed;
+
+      this.playerSys.update(dt, this.world, this.state, this.input);
+      this.combatSys.update(dt, this.world, this.state, time, this.input.keys);
+      this.animalSys.update(dt, this.world, this.state, time);
+      this.birdSys.update(dt, this.world, this.state, time);
+      this.plainsFxSys.update(dt, this.world, this.state, time);
+      this.villageSys.update(dt, this.world, this.state, time);
+      this.biomeFxSys.update(dt, this.world, this.state, time);
+      this.atmosphereSys.update(dt, this.world, this.state);
+      this.cameraSys.update(dt, this.world, this.state, this.input);
+      this.rendererHost!.render(this.world, this.state.biome);
+
+      this.fpsFrames++;
+      this.fpsClock += dt;
+      if (this.fpsClock > 0.6) {
+        this.world.fps = Math.round(this.fpsFrames / this.fpsClock);
+        this.fpsFrames = 0;
+        this.fpsClock = 0;
+      }
+
+      this.hudClock += dt;
+      if (this.hudClock > 0.1) {
+        this.hudClock = 0;
+        this.facade.emitHud();
+      }
+
+      this.input.endFrame();
+      this.raf = requestAnimationFrame(loop);
+    };
+    this.raf = requestAnimationFrame(loop);
+  }
+
+  stop(): void {
+    this.running = false;
+    cancelAnimationFrame(this.raf);
+    removeEventListener('resize', this.onResize);
+    this.input.unbind();
+    this.rendererHost?.dispose(this.world);
+    this.rendererHost = null;
+    this.sceneManager = null;
+  }
+}

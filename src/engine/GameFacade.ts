@@ -1,0 +1,93 @@
+import { BIOMES } from './config/biomes';
+import { COMBAT } from './config/combat';
+import type { SceneManager } from './scene/SceneManager';
+import { respawnAnimals } from './scene/spawn/animals';
+import { respawnBirds } from './scene/spawn/birds';
+import type { CombatSystem } from './systems/CombatSystem';
+import type { BiomeId, HudListener, HudSnapshot } from './types';
+import type { GameState } from './world/GameState';
+import type { World } from './world/World';
+
+type BiomeSetter = (id: BiomeId) => void;
+
+/** UI ↔ Engine 唯一通道：命令写入 + HUD 只读订阅 */
+export class GameFacade {
+  private listeners = new Set<HudListener>();
+  private setBiomeInternal: BiomeSetter | null = null;
+  private combat: CombatSystem | null = null;
+  private state: GameState;
+  private world: World;
+
+  constructor(state: GameState, world: World) {
+    this.state = state;
+    this.world = world;
+  }
+
+  bindSceneManager(sm: SceneManager): void {
+    this.setBiomeInternal = (id) => {
+      if (this.state.loadingBiome) return;
+      this.state.loadingBiome = true;
+      this.emitHud();
+      void sm.setBiome(id).then(() => {
+        this.state.loadingBiome = false;
+        this.emitHud();
+      });
+    };
+  }
+
+  bindCombat(combat: CombatSystem): void {
+    this.combat = combat;
+  }
+
+  setBiome(id: BiomeId): void {
+    this.setBiomeInternal?.(id);
+  }
+
+  setParam<K extends keyof GameState>(key: K, value: GameState[K]): void {
+    this.state[key] = value;
+    if (key === 'animalCount') respawnAnimals(this.world, this.state);
+    if (key === 'birdCount') respawnBirds(this.world, this.state);
+    this.emitHud();
+  }
+
+  getState(): Readonly<GameState> {
+    return this.state;
+  }
+
+  subscribeHud(cb: HudListener): () => void {
+    this.listeners.add(cb);
+    cb(this.snapshot());
+    return () => {
+      this.listeners.delete(cb);
+    };
+  }
+
+  emitHud(): void {
+    const snap = this.snapshot();
+    for (const cb of this.listeners) cb(snap);
+  }
+
+  private snapshot(): HudSnapshot {
+    return {
+      biomeId: this.state.biome,
+      biomeName: BIOMES[this.state.biome].name,
+      hp: this.state.hp,
+      maxHp: this.state.maxHp || COMBAT.playerHP,
+      kills: this.state.kills,
+      monsterCount: this.world.monsterCount,
+      animalCount: this.state.animalCount,
+      birdCount: this.state.birdCount,
+      fps: this.world.fps,
+      time: this.state.time,
+      camHeight: this.state.camHeight,
+      light: this.state.light,
+      fog: this.state.fog,
+      animalSpeed: this.state.animalSpeed,
+      birdSpeed: this.state.birdSpeed,
+      defeated: this.state.defeated,
+      loadingBiome: this.state.loadingBiome,
+      flashLevel: this.combat?.getFlash().level ?? 0,
+      flashColor: this.combat?.getFlash().color ?? '#ff2020',
+    };
+  }
+}

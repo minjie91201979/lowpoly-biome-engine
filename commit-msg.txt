@@ -1,0 +1,3 @@
+feat: 初始化低多边形群系引擎并完成玩法迁移
+
+从 biome-explorer.html 拆出 React + Vite + Three 引擎化项目，覆盖七大群系、新手村完整建筑与马棚，以及战斗、镜头与拆包。
