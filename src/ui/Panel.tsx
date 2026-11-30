@@ -1,3 +1,4 @@
+import { useState } from 'react';
 import { BIOME_ORDER, BIOMES } from '../engine/config/biomes';
 import type { GameFacade } from '../engine/GameFacade';
 import type { HudSnapshot } from '../engine/types';
@@ -28,12 +29,38 @@ function formatTime(t: number): string {
 }
 
 export function Panel({ facade, snap }: Props) {
+  const [collapsed, setCollapsed] = useState(false);
+
+  if (collapsed) {
+    return (
+      <button
+        type="button"
+        className="panel-tab"
+        aria-label="展开控制面板"
+        title="展开控制面板"
+        onClick={() => setCollapsed(false)}
+      >
+        <span className="panel-tab__chevron">‹</span>
+        <span className="panel-tab__label">面板</span>
+      </button>
+    );
+  }
+
   return (
     <aside className="panel">
       <div className="title">
         <span className="dot" />
         生物群系探索
         <small>ENGINE</small>
+        <button
+          type="button"
+          className="panel-collapse"
+          aria-label="收起面板"
+          title="收起面板"
+          onClick={() => setCollapsed(true)}
+        >
+          ›
+        </button>
       </div>
       <p className="subtitle">React + Vite + TS · 引擎模块化重构</p>
 

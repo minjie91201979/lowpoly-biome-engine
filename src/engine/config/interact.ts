@@ -3,6 +3,7 @@
 export const INTERACT = {
   npcRange: 3.4,
   bellRange: 7.6,
+  graveRange: 2.8,
   gatherTimeout: 16,
   gatherArrive: 2.4,
   lineDuration: 4.6,
@@ -10,6 +11,15 @@ export const INTERACT = {
   cooldown: 8,
   gatherSpeedMul: 2.35,
   talkDuration: 5.2,
+  /** 盗墓：出骷髅的概率，其余得金币 */
+  graveSkeletonChance: 0.48,
+  graveGoldMin: 8,
+  graveGoldMax: 28,
+  /** 击败骷髅掉落金币 */
+  skeletonGoldMin: 6,
+  skeletonGoldMax: 20,
+  goldPickupRange: 1.85,
+  toastDuration: 3.6,
 } as const;
 
 /** 与 buildVillage 钟楼坐标一致 */

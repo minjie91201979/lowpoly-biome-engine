@@ -2,21 +2,24 @@
 import {
   AdditiveBlending,
   CanvasTexture,
+  CylinderGeometry,
   Mesh,
   MeshBasicMaterial,
+  MeshStandardMaterial,
   Sprite,
   SpriteMaterial,
   TetrahedronGeometry,
   Vector3,
   type Group,
-  type MeshStandardMaterial,
 } from 'three';
-import { COMBAT, MONSTER_SPECS } from '../config/combat';
+import { COMBAT, MONSTER_SPECS, SKELETON_SPEC } from '../config/combat';
+import { INTERACT } from '../config/interact';
 import { PHYS } from '../config/physics';
 import { WORLD_LIMIT } from '../config/world';
 import { clamp, lerp, rand } from '../core/math';
 import { PLAYER_SWORD_REST } from '../presentation/PlayerView';
 import { makeMonster } from '../presentation/MonsterView';
+import { makeSkeleton } from '../presentation/SkeletonView';
 import { isInLake } from '../scene/plains/query';
 import { isInLavaChannel, isOnIce } from '../scene/terrain/height';
 import type { GameState } from '../world/GameState';
@@ -40,6 +43,16 @@ export interface MonsterEntity {
   flash: number;
   knock: Vector3;
   phase: number;
+  /** 盗墓骷髅：击杀后掉落可拾取金币 */
+  isSkeleton?: boolean;
+  droppedLoot?: boolean;
+}
+
+export interface GoldDrop {
+  mesh: Mesh;
+  amount: number;
+  phase: number;
+  age: number;
 }
 
 interface HitEffect {
@@ -60,6 +73,7 @@ export class CombatSystem {
   readonly name = 'CombatSystem';
 
   private monsters: MonsterEntity[] = [];
+  private goldDrops: GoldDrop[] = [];
   private hitEffects: HitEffect[] = [];
   private damageLabels: DamageLabel[] = [];
   private invuln = 0;
@@ -67,8 +81,16 @@ export class CombatSystem {
   private flashColor = '#ff2020';
   private attack = { active: false, t: 0, cooldown: 0, resolved: false };
   private readonly hitParticleGeo = new TetrahedronGeometry(0.28, 0);
+  private readonly coinGeo = new CylinderGeometry(0.28, 0.28, 0.08, 10);
   private readonly hitOffset = new Vector3();
   private prevKeys: Record<string, boolean> = {};
+  dirty = false;
+
+  consumeDirty(): boolean {
+    const d = this.dirty;
+    this.dirty = false;
+    return d;
+  }
 
   getAliveCount(): number {
     let n = 0;
@@ -180,6 +202,37 @@ export class CombatSystem {
     world.monsterCount = this.getAliveCount();
   }
 
+  /** 盗墓：在坟前刷一只立即追击的骷髅 */
+  spawnSkeleton(world: World, x: number, z: number): void {
+    const group = world.worldGroup;
+    if (!group) return;
+    const spot = new Vector3(x, 0, z);
+    pushOutStatic(world, spot, PHYS.monsterR);
+    const mesh = makeSkeleton();
+    mesh.position.set(spot.x, world.surfaceHeightAt(spot.x, spot.z), spot.z);
+    group.add(mesh);
+    const hp = Math.round(rand(SKELETON_SPEC.hp[0], SKELETON_SPEC.hp[1]));
+    this.monsters.push({
+      mesh,
+      hp,
+      maxHp: hp,
+      damage: Math.round(rand(SKELETON_SPEC.dmg[0], SKELETON_SPEC.dmg[1])),
+      speed: rand(SKELETON_SPEC.speed[0], SKELETON_SPEC.speed[1]),
+      state: 'chase',
+      target: new Vector3(spot.x, 0, spot.z),
+      cooldown: 0.35,
+      windup: 0,
+      hurt: 0,
+      dead: 0,
+      flash: 0,
+      knock: new Vector3(),
+      phase: rand(0, 6.28),
+      isSkeleton: true,
+      droppedLoot: false,
+    });
+    world.monsterCount = this.getAliveCount();
+  }
+
   update(
     dt: number,
     world: World,
@@ -193,6 +246,7 @@ export class CombatSystem {
 
     this.updateAttack(dt, world, state);
     this.updateMonsters(dt, world, state, time);
+    this.updateGoldDrops(dt, world, state, time);
     this.updateEffects(dt, world);
     world.playerAttacking = this.attack.active;
     world.monsterCount = this.getAliveCount();
@@ -312,6 +366,10 @@ export class CombatSystem {
         m.state = 'dead';
         m.dead = 0;
         state.kills++;
+        if (m.isSkeleton && !m.droppedLoot) {
+          m.droppedLoot = true;
+          this.spawnGoldDrop(world, m.mesh.position.x, m.mesh.position.z);
+        }
       }
     }
     if (hitAny) this.screenFlash('#7df0ff', 0.1);
@@ -515,7 +573,78 @@ export class CombatSystem {
     if (this.flashLevel > 0) this.flashLevel = Math.max(0, this.flashLevel - dt * 1.6);
   }
 
+  private spawnGoldDrop(world: World, x: number, z: number): void {
+    const group = world.worldGroup;
+    if (!group) return;
+    const amount = Math.round(rand(INTERACT.skeletonGoldMin, INTERACT.skeletonGoldMax));
+    const count = Math.min(5, Math.max(2, Math.round(amount / 5)));
+    for (let i = 0; i < count; i++) {
+      const mat = new MeshStandardMaterial({
+        color: 0xf0c94a,
+        flatShading: true,
+        roughness: 0.35,
+        metalness: 0.55,
+      });
+      const mesh = new Mesh(this.coinGeo, mat);
+      const ox = (Math.random() - 0.5) * 1.4;
+      const oz = (Math.random() - 0.5) * 1.4;
+      const y = world.surfaceHeightAt(x + ox, z + oz) + 0.35;
+      mesh.position.set(x + ox, y, z + oz);
+      mesh.rotation.x = Math.PI / 2;
+      mesh.castShadow = true;
+      group.add(mesh);
+      const share =
+        i === count - 1
+          ? amount - Math.floor(amount / count) * (count - 1)
+          : Math.floor(amount / count);
+      this.goldDrops.push({
+        mesh,
+        amount: share,
+        phase: rand(0, 6.28),
+        age: 0,
+      });
+    }
+  }
+
+  private updateGoldDrops(dt: number, world: World, state: GameState, time: number): void {
+    const player = world.player;
+    if (!player) return;
+    const px = player.position.x;
+    const pz = player.position.z;
+    const range = INTERACT.goldPickupRange;
+
+    for (let i = this.goldDrops.length - 1; i >= 0; i--) {
+      const drop = this.goldDrops[i]!;
+      drop.age += dt;
+      const baseY = world.surfaceHeightAt(drop.mesh.position.x, drop.mesh.position.z);
+      // 掉落弹出后落回地面并缓慢旋转
+      const pop = drop.age < 0.35 ? Math.sin((drop.age / 0.35) * Math.PI) * 0.7 : 0;
+      drop.mesh.position.y = baseY + 0.28 + pop + Math.sin(time * 3.2 + drop.phase) * 0.08;
+      drop.mesh.rotation.z += dt * 2.4;
+
+      const dx = drop.mesh.position.x - px;
+      const dz = drop.mesh.position.z - pz;
+      if (dx * dx + dz * dz <= range * range) {
+        state.gold += drop.amount;
+        this.screenFlash('#ffd76a', 0.12);
+        this.dirty = true;
+        world.worldGroup?.remove(drop.mesh);
+        (drop.mesh.material as MeshStandardMaterial).dispose();
+        this.goldDrops.splice(i, 1);
+      }
+    }
+  }
+
+  private clearGoldDrops(world: World): void {
+    for (const d of this.goldDrops) {
+      world.worldGroup?.remove(d.mesh);
+      (d.mesh.material as MeshStandardMaterial).dispose();
+    }
+    this.goldDrops = [];
+  }
+
   private clearEffects(world: World): void {
+    this.clearGoldDrops(world);
     for (const e of this.hitEffects) {
       world.scene.remove(e.mesh);
       (e.mesh.material as MeshBasicMaterial).dispose();

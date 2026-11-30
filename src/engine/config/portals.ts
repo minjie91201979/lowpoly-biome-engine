@@ -1,0 +1,362 @@
+/** 群系传送门：靠近自动切换场景 */
+import type { BiomeId } from '../types';
+
+export interface PortalSpawn {
+  x: number;
+  z: number;
+  yaw: number;
+  pitch?: number;
+}
+
+export interface PortalDef {
+  /** 所在群系 */
+  biome: BiomeId;
+  x: number;
+  z: number;
+  r: number;
+  target: BiomeId;
+  /** 到达目标群系后的出生点 */
+  arrival: PortalSpawn;
+  /** 地面标记文案 */
+  label: string;
+  /** 标记朝向（Y 轴弧度），默认 0 时牌面朝 +Z */
+  yaw?: number;
+}
+
+/** 平原土路南端枢纽：出生点 + 回村节点（与 roadX 对齐） */
+export const PLAINS_HUB = {
+  x: Math.sin(-100 * 0.006) * 18,
+  z: -100,
+  yaw: 0,
+} as const;
+
+/** 平原土路北端：通往雪山高原 */
+export const PLAINS_NORTH_HUB = {
+  x: Math.sin(100 * 0.006) * 18,
+  z: 100,
+  yaw: Math.PI,
+} as const;
+
+/** 雪山回平原落点附近 */
+export const MOUNTAIN_HUB = {
+  x: 122,
+  z: 74,
+  yaw: -1.5,
+} as const;
+
+/** 雪山主峰顶（MT_PEAKS[0]）→ 冰雪世界 */
+export const MOUNTAIN_PEAK_HUB = {
+  x: -78,
+  z: 92,
+  yaw: Math.PI / 2,
+} as const;
+
+/** 冰雪世界入口（回雪山） */
+export const ICE_HUB = {
+  x: 0,
+  z: -36,
+  yaw: 0,
+} as const;
+
+/** 平原东岸：通往热带雨林（避开东侧湖泊） */
+export const PLAINS_EAST_HUB = {
+  x: 158,
+  z: -20,
+  yaw: -Math.PI / 2,
+} as const;
+
+/** 平原西岸：通往红岩峡谷 */
+export const PLAINS_WEST_HUB = {
+  x: -158,
+  z: 10,
+  yaw: Math.PI / 2,
+} as const;
+
+/** 雨林东缘地图边界 → 回平原 */
+export const RAINFOREST_EAST_HUB = {
+  x: 175,
+  z: -20,
+  yaw: -Math.PI / 2,
+} as const;
+
+/** 雨林北缘地图边界 → 熔岩火山 */
+export const RAINFOREST_NORTH_HUB = {
+  x: 20,
+  z: 175,
+  yaw: Math.PI,
+} as const;
+
+/**
+ * 火山侧「雨林↔火山」节点：岩浆河道西侧平地（约原出生点一带）。
+ * 河道中心 x≈volcanoLavaX(z)，节点偏西落在硬地面上。
+ */
+export const VOLCANO_HUB = {
+  x: -14,
+  z: 58,
+  yaw: Math.PI,
+} as const;
+
+/** 峡谷大陆西缘（地图边界，非河谷）→ 回平原 */
+export const CANYON_PLAINS_HUB = {
+  x: -175,
+  z: 0,
+  yaw: Math.PI / 2,
+} as const;
+
+/** 峡谷大陆东缘（地图边界，非河谷）→ 回新手村 */
+export const CANYON_VILLAGE_HUB = {
+  x: 175,
+  z: 0,
+  yaw: -Math.PI / 2,
+} as const;
+
+/** 村北出生点回村坐标（面向村内） */
+const VILLAGE_NORTH_ARRIVAL: PortalSpawn = { x: 0, z: 120, yaw: Math.PI };
+
+const PLAINS_ARRIVAL: PortalSpawn = {
+  x: PLAINS_HUB.x,
+  z: PLAINS_HUB.z,
+  yaw: PLAINS_HUB.yaw,
+};
+
+const PLAINS_NORTH_ARRIVAL: PortalSpawn = {
+  x: PLAINS_NORTH_HUB.x,
+  z: PLAINS_NORTH_HUB.z,
+  yaw: PLAINS_NORTH_HUB.yaw,
+};
+
+const PLAINS_EAST_ARRIVAL: PortalSpawn = {
+  x: PLAINS_EAST_HUB.x,
+  z: PLAINS_EAST_HUB.z,
+  yaw: PLAINS_EAST_HUB.yaw,
+};
+
+const PLAINS_WEST_ARRIVAL: PortalSpawn = {
+  x: PLAINS_WEST_HUB.x,
+  z: PLAINS_WEST_HUB.z,
+  yaw: PLAINS_WEST_HUB.yaw,
+};
+
+const MOUNTAIN_ARRIVAL: PortalSpawn = {
+  x: MOUNTAIN_HUB.x,
+  z: MOUNTAIN_HUB.z,
+  yaw: MOUNTAIN_HUB.yaw,
+};
+
+const MOUNTAIN_PEAK_ARRIVAL: PortalSpawn = {
+  x: MOUNTAIN_PEAK_HUB.x,
+  z: MOUNTAIN_PEAK_HUB.z,
+  yaw: MOUNTAIN_PEAK_HUB.yaw,
+};
+
+const ICE_ARRIVAL: PortalSpawn = {
+  x: ICE_HUB.x,
+  z: ICE_HUB.z,
+  yaw: ICE_HUB.yaw,
+};
+
+const RAINFOREST_EAST_ARRIVAL: PortalSpawn = {
+  x: RAINFOREST_EAST_HUB.x,
+  z: RAINFOREST_EAST_HUB.z,
+  yaw: RAINFOREST_EAST_HUB.yaw,
+};
+
+const RAINFOREST_NORTH_ARRIVAL: PortalSpawn = {
+  x: RAINFOREST_NORTH_HUB.x,
+  z: RAINFOREST_NORTH_HUB.z,
+  yaw: RAINFOREST_NORTH_HUB.yaw,
+};
+
+const VOLCANO_ARRIVAL: PortalSpawn = {
+  x: VOLCANO_HUB.x,
+  z: VOLCANO_HUB.z,
+  yaw: VOLCANO_HUB.yaw,
+};
+
+const CANYON_FROM_PLAINS_ARRIVAL: PortalSpawn = {
+  x: CANYON_PLAINS_HUB.x,
+  z: CANYON_PLAINS_HUB.z,
+  yaw: CANYON_PLAINS_HUB.yaw,
+};
+
+const CANYON_FROM_VILLAGE_ARRIVAL: PortalSpawn = {
+  x: CANYON_VILLAGE_HUB.x,
+  z: CANYON_VILLAGE_HUB.z,
+  yaw: CANYON_VILLAGE_HUB.yaw,
+};
+
+/** 新手村出口 / 各群系回村节点 */
+export const PORTALS: readonly PortalDef[] = [
+  /** 村北初始路口：西侧 → 平原 */
+  {
+    biome: 'village',
+    x: -7,
+    z: 132,
+    r: 4.2,
+    target: 'plains',
+    arrival: PLAINS_ARRIVAL,
+    label: '平原草原',
+    yaw: Math.PI,
+  },
+  /** 村北初始路口：东侧 → 峡谷 */
+  {
+    biome: 'village',
+    x: 7,
+    z: 132,
+    r: 4.2,
+    target: 'canyon',
+    arrival: CANYON_FROM_VILLAGE_ARRIVAL,
+    label: '红岩峡谷',
+    yaw: Math.PI,
+  },
+  /** 村东出口 → 平原 */
+  {
+    biome: 'village',
+    x: 116,
+    z: 8,
+    r: 5.5,
+    target: 'plains',
+    arrival: PLAINS_ARRIVAL,
+    label: '平原草原',
+    yaw: Math.PI / 2,
+  },
+  /** 平原路南端 → 回新手村 */
+  {
+    biome: 'plains',
+    x: PLAINS_HUB.x,
+    z: PLAINS_HUB.z,
+    r: 5.5,
+    target: 'village',
+    arrival: VILLAGE_NORTH_ARRIVAL,
+    label: '新手村',
+    /** 牌面朝北，对着沿路走来的人 */
+    yaw: 0,
+  },
+  /** 平原路北端 → 雪山高原 */
+  {
+    biome: 'plains',
+    x: PLAINS_NORTH_HUB.x,
+    z: PLAINS_NORTH_HUB.z,
+    r: 5.5,
+    target: 'mountain',
+    arrival: MOUNTAIN_ARRIVAL,
+    label: '雪山高原',
+    /** 牌面朝南，对着沿路走来的人 */
+    yaw: Math.PI,
+  },
+  /** 雪山 → 回平原北端 */
+  {
+    biome: 'mountain',
+    x: MOUNTAIN_HUB.x,
+    z: MOUNTAIN_HUB.z,
+    r: 5.5,
+    target: 'plains',
+    arrival: PLAINS_NORTH_ARRIVAL,
+    label: '平原草原',
+    yaw: MOUNTAIN_HUB.yaw + Math.PI,
+  },
+  /** 雪山主峰顶 → 冰雪世界 */
+  {
+    biome: 'mountain',
+    x: MOUNTAIN_PEAK_HUB.x,
+    z: MOUNTAIN_PEAK_HUB.z,
+    r: 6.5,
+    target: 'ice',
+    arrival: ICE_ARRIVAL,
+    label: '冰雪世界',
+    yaw: MOUNTAIN_PEAK_HUB.yaw,
+  },
+  /** 冰雪 → 回雪山主峰 */
+  {
+    biome: 'ice',
+    x: ICE_HUB.x,
+    z: ICE_HUB.z,
+    r: 5.5,
+    target: 'mountain',
+    arrival: MOUNTAIN_PEAK_ARRIVAL,
+    label: '雪山高原',
+    yaw: Math.PI,
+  },
+  /** 平原东 → 热带雨林（落到雨林东门） */
+  {
+    biome: 'plains',
+    x: PLAINS_EAST_HUB.x,
+    z: PLAINS_EAST_HUB.z,
+    r: 5.5,
+    target: 'rainforest',
+    arrival: RAINFOREST_EAST_ARRIVAL,
+    label: '热带雨林',
+    yaw: Math.PI / 2,
+  },
+  /** 雨林东缘 → 回平原东岸 */
+  {
+    biome: 'rainforest',
+    x: RAINFOREST_EAST_HUB.x,
+    z: RAINFOREST_EAST_HUB.z,
+    r: 5.5,
+    target: 'plains',
+    arrival: PLAINS_EAST_ARRIVAL,
+    label: '平原草原',
+    yaw: Math.PI / 2,
+  },
+  /** 雨林北缘 → 熔岩火山 */
+  {
+    biome: 'rainforest',
+    x: RAINFOREST_NORTH_HUB.x,
+    z: RAINFOREST_NORTH_HUB.z,
+    r: 5.5,
+    target: 'volcano',
+    arrival: VOLCANO_ARRIVAL,
+    label: '熔岩火山',
+    yaw: Math.PI,
+  },
+  /** 火山 → 回雨林北缘（岩浆河道西侧平地） */
+  {
+    biome: 'volcano',
+    x: VOLCANO_HUB.x,
+    z: VOLCANO_HUB.z,
+    r: 5.5,
+    target: 'rainforest',
+    arrival: RAINFOREST_NORTH_ARRIVAL,
+    label: '热带雨林',
+    yaw: 0,
+  },
+  /** 平原西 → 红岩峡谷 */
+  {
+    biome: 'plains',
+    x: PLAINS_WEST_HUB.x,
+    z: PLAINS_WEST_HUB.z,
+    r: 5.5,
+    target: 'canyon',
+    arrival: CANYON_FROM_PLAINS_ARRIVAL,
+    label: '红岩峡谷',
+    yaw: -Math.PI / 2,
+  },
+  /** 峡谷西侧地图边缘 → 回平原西岸 */
+  {
+    biome: 'canyon',
+    x: CANYON_PLAINS_HUB.x,
+    z: CANYON_PLAINS_HUB.z,
+    r: 5.5,
+    target: 'plains',
+    arrival: PLAINS_WEST_ARRIVAL,
+    label: '平原草原',
+    yaw: Math.PI / 2,
+  },
+  /** 峡谷东侧地图边缘 → 回新手村 */
+  {
+    biome: 'canyon',
+    x: CANYON_VILLAGE_HUB.x,
+    z: CANYON_VILLAGE_HUB.z,
+    r: 5.5,
+    target: 'village',
+    arrival: VILLAGE_NORTH_ARRIVAL,
+    label: '新手村',
+    yaw: -Math.PI / 2,
+  },
+] as const;
+
+export const PORTAL = {
+  /** 切换后短暂免疫，避免落地立刻回传 */
+  cooldown: 2.4,
+} as const;

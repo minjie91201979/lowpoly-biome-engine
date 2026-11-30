@@ -9,8 +9,10 @@ import {
   type Group as ThreeGroup,
 } from 'three';
 import { MT_ROAD } from '../../config/geo';
+import { PORTALS } from '../../config/portals';
 import type { BiomeScene, BuildContext } from '../BiomeScene';
 import { makeRoadTexture } from '../plains/textures';
+import { buildPortalMarkers } from '../shared/portalMarker';
 import { respawnAnimals } from '../spawn/animals';
 import { respawnBirds } from '../spawn/birds';
 import { mountainRoadAt } from '../terrain/height';
@@ -114,6 +116,11 @@ export const mountainScene: BiomeScene = {
     buildTerrainMesh('mountain', group, renderer);
     buildMountainRoad(world, group);
     buildBiomeVegetation('mountain', world, group);
+    buildPortalMarkers(
+      world,
+      group,
+      PORTALS.filter((p) => p.biome === 'mountain'),
+    );
     respawnAnimals(world, state);
     respawnBirds(world, state);
   },

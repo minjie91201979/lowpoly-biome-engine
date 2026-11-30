@@ -50,12 +50,29 @@ export interface SkyKey {
   c: number;
 }
 
+export interface InteractChoice {
+  id: string;
+  label: string;
+}
+
+export interface InteractConfirm {
+  id: string;
+  title: string;
+  body: string;
+  /** 多选项时显示选择按钮；缺省则沿用确认/取消 */
+  choices?: readonly InteractChoice[];
+  /** 墓地交互目标下标 */
+  graveIndex?: number;
+  confirmLabel?: string;
+}
+
 export interface HudSnapshot {
   biomeId: BiomeId;
   biomeName: string;
   hp: number;
   maxHp: number;
   kills: number;
+  gold: number;
   monsterCount: number;
   animalCount: number;
   birdCount: number;
@@ -72,7 +89,7 @@ export interface HudSnapshot {
   flashColor: string;
   interactHint: string | null;
   interactDetail: string | null;
-  interactConfirm: { id: string; title: string; body: string } | null;
+  interactConfirm: InteractConfirm | null;
   speechSpeaker: string | null;
   speechText: string | null;
 }

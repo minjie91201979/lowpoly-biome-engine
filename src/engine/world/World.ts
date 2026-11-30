@@ -23,6 +23,7 @@ import type { RfTree } from '../scene/vegetation/jungle';
 import type {
   FarmFxRuntime,
   FarmPlotRuntime,
+  GraveRuntime,
   HorseRuntime,
   VillageAssemblyState,
   VillageFxState,
@@ -105,6 +106,7 @@ export class World {
   farmFx: FarmFxRuntime[] = [];
   horses: HorseRuntime[] = [];
   villagers: VillagerRuntime[] = [];
+  graves: GraveRuntime[] = [];
 
   yaw = 0;
   pitch = 0;
@@ -152,6 +154,7 @@ export class World {
     this.farmFx = [];
     this.horses = [];
     this.villagers = [];
+    this.graves = [];
   }
 
   addCollider(x: number, z: number, r: number, top?: number): void {

@@ -13,6 +13,7 @@ import { CombatSystem } from './systems/CombatSystem';
 import { InteractSystem } from './systems/InteractSystem';
 import { PlainsFxSystem } from './systems/PlainsFxSystem';
 import { PlayerSystem } from './systems/PlayerSystem';
+import { PortalSystem } from './systems/PortalSystem';
 import { VillageSystem } from './systems/VillageSystem';
 import { GameFacade } from './GameFacade';
 import { createGameState } from './world/GameState';
@@ -38,6 +39,7 @@ export class Game {
   private readonly combatSys = new CombatSystem();
   private readonly villageSys = new VillageSystem();
   private readonly interactSys = new InteractSystem();
+  private readonly portalSys = new PortalSystem();
 
   private raf = 0;
   private running = false;
@@ -61,6 +63,10 @@ export class Game {
     this.sceneManager.bindCombat(this.combatSys);
     this.facade.bindSceneManager(this.sceneManager);
     this.facade.bindCombat(this.combatSys);
+    this.interactSys.bindCombat(this.combatSys);
+    this.facade.bindInteract(this.interactSys);
+    this.portalSys.bindFacade(this.facade);
+    this.facade.bindPortal(this.portalSys);
 
     this.input.bind(canvas);
     addEventListener('resize', this.onResize);
@@ -72,6 +78,7 @@ export class Game {
     void this.sceneManager.setBiome(this.state.biome).then(() => {
       if (!this.running) return;
       this.state.loadingBiome = false;
+      this.portalSys.onBiomeReady();
       this.atmosphereSys.update(0, this.world, this.state);
       this.facade.emitHud();
     });
@@ -87,6 +94,7 @@ export class Game {
       this.birdSys.update(dt, this.world, this.state, time);
       this.plainsFxSys.update(dt, this.world, this.state, time);
       this.interactSys.update(dt, this.world, this.state, this.input);
+      this.portalSys.update(dt, this.world, this.state);
       this.villageSys.update(dt, this.world, this.state, time);
       this.biomeFxSys.update(dt, this.world, this.state, time);
       this.atmosphereSys.update(dt, this.world, this.state);
@@ -102,7 +110,7 @@ export class Game {
       }
 
       this.hudClock += dt;
-      if (this.hudClock > 0.1 || this.interactSys.consumeDirty()) {
+      if (this.hudClock > 0.1 || this.interactSys.consumeDirty() || this.combatSys.consumeDirty()) {
         this.hudClock = 0;
         this.facade.emitHud();
       }

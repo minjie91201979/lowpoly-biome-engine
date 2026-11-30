@@ -13,8 +13,10 @@ import {
   type Group,
 } from 'three';
 import { BRIDGE_DEFS } from '../../config/geo';
+import { PORTALS } from '../../config/portals';
 import { hash2, lerp } from '../../core/math';
 import type { BiomeScene, BuildContext } from '../BiomeScene';
+import { buildPortalMarkers } from '../shared/portalMarker';
 import { makeRiverTexture } from '../shared/textures';
 import { respawnAnimals } from '../spawn/animals';
 import { respawnBirds } from '../spawn/birds';
@@ -193,6 +195,11 @@ export const canyonScene: BiomeScene = {
     buildCanyonRiver(world, group);
     buildBridges(world, group);
     buildBiomeVegetation('canyon', world, group);
+    buildPortalMarkers(
+      world,
+      group,
+      PORTALS.filter((p) => p.biome === 'canyon'),
+    );
     respawnAnimals(world, state);
     respawnBirds(world, state);
   },

@@ -11,8 +11,10 @@ import {
   type Group,
 } from 'three';
 import { RF_FALL_Z, RF_RIVER_HALF } from '../../config/geo';
+import { PORTALS } from '../../config/portals';
 import { lerp, rand, smoothstep } from '../../core/math';
 import type { BiomeScene, BuildContext } from '../BiomeScene';
+import { buildPortalMarkers } from '../shared/portalMarker';
 import { makeFallTexture, makeRiverTexture } from '../shared/textures';
 import { respawnAnimals } from '../spawn/animals';
 import { respawnBirds } from '../spawn/birds';
@@ -201,6 +203,11 @@ export const rainforestScene: BiomeScene = {
     buildTerrainMesh('rainforest', group, renderer);
     buildRainforestRiver(world, group);
     buildBiomeVegetation('rainforest', world, group);
+    buildPortalMarkers(
+      world,
+      group,
+      PORTALS.filter((p) => p.biome === 'rainforest'),
+    );
     respawnAnimals(world, state);
     respawnBirds(world, state);
   },

@@ -82,6 +82,17 @@ export interface HorseRuntime {
   graze: number;
 }
 
+export interface GraveRuntime {
+  /** 世界坐标 */
+  x: number;
+  z: number;
+  y: number;
+  offered: boolean;
+  looted: boolean;
+  /** 坟头局部组，用于挂献花 / 盗洞 */
+  root: Group;
+}
+
 export interface VillagerRuntime {
   mesh: Group;
   name: string;

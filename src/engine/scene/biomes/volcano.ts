@@ -15,9 +15,11 @@ import {
   type Group,
 } from 'three';
 import { VL_END_Z, VL_START_Z } from '../../config/geo';
+import { PORTALS } from '../../config/portals';
 import { fbm, lerp, rand } from '../../core/math';
 import type { BiomeScene, BuildContext } from '../BiomeScene';
 import { makeSoftDiscTexture } from '../plains/textures';
+import { buildPortalMarkers } from '../shared/portalMarker';
 import { makeLavaFlowTexture } from '../shared/textures';
 import { respawnAnimals } from '../spawn/animals';
 import { respawnBirds } from '../spawn/birds';
@@ -237,6 +239,11 @@ export const volcanoScene: BiomeScene = {
     buildTerrainMesh('volcano', group, renderer);
     buildVolcanoLava(world, group);
     buildBiomeVegetation('volcano', world, group);
+    buildPortalMarkers(
+      world,
+      group,
+      PORTALS.filter((p) => p.biome === 'volcano'),
+    );
     respawnAnimals(world, state);
     respawnBirds(world, state);
   },

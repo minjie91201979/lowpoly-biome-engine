@@ -1,5 +1,5 @@
 import { DEFAULT_CAM } from '../config/biomes';
-import type { BiomeId } from '../types';
+import type { BiomeId, InteractConfirm } from '../types';
 
 export interface GameState {
   biome: BiomeId;
@@ -15,14 +15,17 @@ export interface GameState {
   hp: number;
   maxHp: number;
   kills: number;
+  gold: number;
   defeated: boolean;
   /** 群系 chunk 动态加载 / 构建中 */
   loadingBiome: boolean;
   interactHint: string | null;
   interactDetail: string | null;
-  interactConfirm: { id: string; title: string; body: string } | null;
+  interactConfirm: InteractConfirm | null;
   speechSpeaker: string | null;
   speechText: string | null;
+  /** 传送到达后的出生点，用完即清空 */
+  pendingSpawn: { x: number; z: number; yaw: number; pitch: number } | null;
 }
 
 export function createGameState(): GameState {
@@ -40,6 +43,7 @@ export function createGameState(): GameState {
     hp: 100,
     maxHp: 100,
     kills: 0,
+    gold: 0,
     defeated: false,
     loadingBiome: true,
     interactHint: null,
@@ -47,5 +51,6 @@ export function createGameState(): GameState {
     interactConfirm: null,
     speechSpeaker: null,
     speechText: null,
+    pendingSpawn: null,
   };
 }

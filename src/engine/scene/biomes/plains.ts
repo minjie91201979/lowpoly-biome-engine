@@ -1,4 +1,5 @@
 /** plains：地形 + 路 + 湖 + 花 + 蝶 + 植被 + 动物飞鸟 */
+import { PORTALS } from '../../config/portals';
 import type { BiomeScene, BuildContext } from '../BiomeScene';
 import { buildButterflies } from '../plains/butterflies';
 import { buildFlowers } from '../plains/flowers';
@@ -6,6 +7,7 @@ import { buildPlainsLakes } from '../plains/lakes';
 import { buildPlainsMountains } from '../plains/mountains';
 import { buildPlainsRoad } from '../plains/road';
 import { buildPlainsVegetation } from '../plains/vegetation';
+import { buildPortalMarkers } from '../shared/portalMarker';
 import { respawnAnimals } from '../spawn/animals';
 import { respawnBirds } from '../spawn/birds';
 import { buildTerrainMesh } from '../terrain/buildTerrain';
@@ -22,6 +24,11 @@ export const plainsScene: BiomeScene = {
     buildButterflies(world, group);
     buildPlainsVegetation(world, group);
     buildPlainsMountains(group);
+    buildPortalMarkers(
+      world,
+      group,
+      PORTALS.filter((p) => p.biome === 'plains'),
+    );
     respawnAnimals(world, state);
     respawnBirds(world, state);
   },

@@ -96,6 +96,7 @@ export function buildChurchGraveyard(world: World, group: Group, dummy: Object3D
 
   const cols = 6;
   const rows = 4;
+  world.graves = [];
   for (let r = 0; r < rows; r++) {
     for (let c = 0; c < cols; c++) {
       const x = (c - (cols - 1) / 2) * 4.6 + rand(-0.35, 0.35);
@@ -128,12 +129,21 @@ export function buildChurchGraveyard(world: World, group: Group, dummy: Object3D
         }
       }
 
-      world.addCollider(
-        VILLAGE_GRAVEYARD.x + x,
-        VILLAGE_GRAVEYARD.z + z + 0.5,
-        0.55,
-        y0 + 1.1,
-      );
+      const wx = VILLAGE_GRAVEYARD.x + x;
+      const wz = VILLAGE_GRAVEYARD.z + z;
+      world.addCollider(wx, wz + 0.5, 0.55, y0 + 1.1);
+
+      const root = new Group();
+      root.position.set(x, y0, z);
+      g.add(root);
+      world.graves.push({
+        x: wx,
+        z: wz,
+        y: y0,
+        offered: false,
+        looted: false,
+        root,
+      });
     }
   }
 

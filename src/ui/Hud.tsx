@@ -21,7 +21,7 @@ export function Hud({ snap }: Props) {
         动物 {snap.animalCount} · 飞鸟 {snap.birdCount}
       </div>
       <div className="muted">
-        怪物 {snap.monsterCount} · 击倒 {snap.kills} · {snap.fps} FPS
+        金币 {snap.gold} · 怪物 {snap.monsterCount} · 击倒 {snap.kills} · {snap.fps} FPS
       </div>
     </div>
   );

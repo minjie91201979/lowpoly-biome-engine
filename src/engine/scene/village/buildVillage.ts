@@ -34,7 +34,6 @@ import {
   addMeshRoofStand,
   addRoofStand,
   makeVillageChurch,
-  makeVillageGate,
   makeVillageHouse,
   makeWell,
 } from './buildings';
@@ -358,7 +357,12 @@ function buildPerimeterFence(world: World, group: Group, dummy: Object3D): void 
       const et = ei / n;
       const px = E[0] + ex * et;
       const pz = E[1] + ez * et;
+      // 北门缺口
       if (E[1] === BOUNDS.z1 && E[3] === BOUNDS.z1 && Math.abs(px) < 9) continue;
+      // 东侧通往平原的出口缺口（对齐原大门 z≈8）
+      if (Math.abs(E[0] - BOUNDS.x1) < 0.01 && Math.abs(E[2] - BOUNDS.x1) < 0.01 && Math.abs(pz - 8) < 7.5) {
+        continue;
+      }
       fencePosts.push([px, pz]);
     }
   };
@@ -424,6 +428,7 @@ export function buildVillage(world: World, group: Group, dummy: Object3D): void 
   world.farmFx = [];
   world.horses = [];
   world.villagers = [];
+  world.graves = [];
 
   const S = VILLAGE_SQUARE;
   const sqY = S.y;
@@ -540,12 +545,7 @@ export function buildVillage(world: World, group: Group, dummy: Object3D): void 
   world.addCollider(-86, -6, 6.0, VILLAGE_FLAT[3]!.y + 1.0);
   addMeshRoofStand(world, home);
 
-  const gate = makeVillageGate(dummy);
-  gate.position.set(96, VILLAGE_FLAT[4]!.y, 8);
-  gate.rotation.y = Math.PI / 2;
-  group.add(gate);
-  world.addCollider(96, 8, 4.6, VILLAGE_FLAT[4]!.y + 1.0);
-  addRoofStand(world, 96, 8, VILLAGE_FLAT[4]!.y, 9.5, 3.2, 8.0, 2.2, 0);
+  // 东侧原大门拆除，只留通往平原的路与栅栏缺口
   buildVillagePathSegment(world, group, 96, 8, 178, 8, 1);
 
   const smithy = makeBlacksmith(dummy);

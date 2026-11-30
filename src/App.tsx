@@ -13,6 +13,7 @@ const EMPTY: HudSnapshot = {
   hp: 100,
   maxHp: 100,
   kills: 0,
+  gold: 0,
   monsterCount: 0,
   animalCount: 14,
   birdCount: 12,
@@ -58,7 +59,7 @@ export default function App() {
       )}
       {snap.loadingBiome && (
         <div className="biome-loading" aria-live="polite">
-          正在加载群系…
+          进入{snap.biomeName}场景…
         </div>
       )}
     </div>

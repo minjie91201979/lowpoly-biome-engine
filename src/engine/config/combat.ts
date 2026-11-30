@@ -43,3 +43,13 @@ export const MONSTER_SPECS: Record<BiomeId, MonsterSpec> = {
   volcano: { body: 0x8a2e1c, dark: 0x521a10, horn: 0xffb46b, hp: [60, 78], dmg: [9, 13], speed: [3.2, 4.8] },
   village: { body: 0x6b4a35, dark: 0x4a3122, horn: 0xe0cfa8, hp: [30, 42], dmg: [3, 6], speed: [2.6, 3.6] },
 };
+
+/** 盗墓冒出的骷髅 */
+export const SKELETON_SPEC: MonsterSpec = {
+  body: 0xe8e0d0,
+  dark: 0xc4b8a4,
+  horn: 0xf5f0e6,
+  hp: [38, 52],
+  dmg: [7, 11],
+  speed: [4.2, 5.6],
+};

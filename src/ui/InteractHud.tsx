@@ -8,6 +8,8 @@ interface Props {
 
 export function InteractHud({ snap, facade }: Props) {
   const confirm = snap.interactConfirm;
+  const choices = confirm?.choices;
+
   return (
     <>
       {snap.speechText && (
@@ -31,14 +33,29 @@ export function InteractHud({ snap, facade }: Props) {
             <h3 id="interact-title">{confirm.title}</h3>
             <p>{confirm.body}</p>
             <div className="interact-actions">
-              <button type="button" className="btn-yes" onClick={() => facade.confirmInteract()}>
-                敲响
-              </button>
+              {choices && choices.length > 0 ? (
+                choices.map((c, i) => (
+                  <button
+                    key={c.id}
+                    type="button"
+                    className={c.id === 'rob' ? 'btn-no' : 'btn-yes'}
+                    onClick={() => facade.chooseInteract(c.id)}
+                  >
+                    {i + 1}. {c.label}
+                  </button>
+                ))
+              ) : (
+                <button type="button" className="btn-yes" onClick={() => facade.confirmInteract()}>
+                  {confirm.confirmLabel ?? '确认'}
+                </button>
+              )}
               <button type="button" className="btn-no" onClick={() => facade.cancelInteract()}>
                 取消
               </button>
             </div>
-            <div className="interact-keys">F / Enter 确认 · Esc 取消</div>
+            <div className="interact-keys">
+              {choices && choices.length > 0 ? '1 / 2 选择 · Esc 取消' : 'F / Enter 确认 · Esc 取消'}
+            </div>
           </div>
         </div>
       )}

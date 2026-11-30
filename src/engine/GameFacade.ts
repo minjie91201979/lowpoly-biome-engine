@@ -1,10 +1,11 @@
 import { BIOMES } from './config/biomes';
 import { COMBAT } from './config/combat';
-import { startVillageAssembly } from './scene/village/assembly';
 import type { SceneManager } from './scene/SceneManager';
 import { respawnAnimals } from './scene/spawn/animals';
 import { respawnBirds } from './scene/spawn/birds';
 import type { CombatSystem } from './systems/CombatSystem';
+import type { InteractSystem } from './systems/InteractSystem';
+import type { PortalSystem } from './systems/PortalSystem';
 import type { BiomeId, HudListener, HudSnapshot } from './types';
 import type { GameState } from './world/GameState';
 import type { World } from './world/World';
@@ -16,6 +17,8 @@ export class GameFacade {
   private listeners = new Set<HudListener>();
   private setBiomeInternal: BiomeSetter | null = null;
   private combat: CombatSystem | null = null;
+  private interact: InteractSystem | null = null;
+  private portal: PortalSystem | null = null;
   private state: GameState;
   private world: World;
 
@@ -31,6 +34,7 @@ export class GameFacade {
       this.emitHud();
       void sm.setBiome(id).then(() => {
         this.state.loadingBiome = false;
+        this.portal?.onBiomeReady();
         this.emitHud();
       });
     };
@@ -38,6 +42,14 @@ export class GameFacade {
 
   bindCombat(combat: CombatSystem): void {
     this.combat = combat;
+  }
+
+  bindInteract(interact: InteractSystem): void {
+    this.interact = interact;
+  }
+
+  bindPortal(portal: PortalSystem): void {
+    this.portal = portal;
   }
 
   setBiome(id: BiomeId): void {
@@ -54,8 +66,13 @@ export class GameFacade {
   confirmInteract(): void {
     const c = this.state.interactConfirm;
     if (!c) return;
-    if (c.id === 'bell') startVillageAssembly(this.world, this.state);
-    this.state.interactConfirm = null;
+    this.interact?.resolveChoice(c.choices?.[0]?.id ?? 'confirm', this.world, this.state);
+    this.emitHud();
+  }
+
+  chooseInteract(choiceId: string): void {
+    if (!this.state.interactConfirm) return;
+    this.interact?.resolveChoice(choiceId, this.world, this.state);
     this.emitHud();
   }
 
@@ -89,6 +106,7 @@ export class GameFacade {
       hp: this.state.hp,
       maxHp: this.state.maxHp || COMBAT.playerHP,
       kills: this.state.kills,
+      gold: this.state.gold,
       monsterCount: this.world.monsterCount,
       animalCount: this.state.animalCount,
       birdCount: this.state.birdCount,

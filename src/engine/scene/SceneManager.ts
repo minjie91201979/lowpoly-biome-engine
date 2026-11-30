@@ -1,6 +1,14 @@
 import { Group, Vector3 } from 'three';
 import type { WebGLRenderer } from 'three';
 import { PHYS } from '../config/physics';
+import {
+  CANYON_VILLAGE_HUB,
+  ICE_HUB,
+  MOUNTAIN_HUB,
+  PLAINS_HUB,
+  RAINFOREST_EAST_HUB,
+  VOLCANO_HUB,
+} from '../config/portals';
 import { WORLD_LIMIT } from '../config/world';
 import { disposeObject } from '../core/dispose';
 import type { CombatSystem } from '../systems/CombatSystem';
@@ -11,12 +19,27 @@ import type { BiomeScene } from './BiomeScene';
 import { heightAt, initLakeFloors, surfaceHeightAt } from './terrain/height';
 
 const SPAWN: Partial<Record<BiomeId, { x: number; z: number; yaw: number; pitch: number }>> = {
-  plains: { x: 0, z: 0, yaw: 0, pitch: 0 },
-  mountain: { x: 122, z: 74, yaw: -1.5, pitch: 0 },
-  canyon: { x: 44, z: 0, yaw: 0, pitch: 0 },
-  rainforest: { x: 50, z: -20, yaw: -0.53, pitch: 0.22 },
-  ice: { x: 0, z: 0, yaw: 0, pitch: 0 },
-  volcano: { x: 0, z: 58, yaw: Math.PI, pitch: 0 },
+  plains: { x: PLAINS_HUB.x, z: PLAINS_HUB.z, yaw: PLAINS_HUB.yaw, pitch: 0 },
+  mountain: { x: MOUNTAIN_HUB.x, z: MOUNTAIN_HUB.z, yaw: MOUNTAIN_HUB.yaw, pitch: 0 },
+  canyon: {
+    x: CANYON_VILLAGE_HUB.x,
+    z: CANYON_VILLAGE_HUB.z,
+    yaw: CANYON_VILLAGE_HUB.yaw,
+    pitch: 0,
+  },
+  rainforest: {
+    x: RAINFOREST_EAST_HUB.x,
+    z: RAINFOREST_EAST_HUB.z,
+    yaw: RAINFOREST_EAST_HUB.yaw,
+    pitch: 0.22,
+  },
+  ice: { x: ICE_HUB.x, z: ICE_HUB.z, yaw: ICE_HUB.yaw, pitch: 0 },
+  volcano: {
+    x: VOLCANO_HUB.x,
+    z: VOLCANO_HUB.z,
+    yaw: VOLCANO_HUB.yaw,
+    pitch: 0,
+  },
   village: { x: 0, z: 126, yaw: Math.PI, pitch: 0 },
 };
 
@@ -100,7 +123,9 @@ export class SceneManager {
   private spawnPlayer(id: BiomeId): void {
     const player = this.world.player;
     if (!player) return;
-    const s = SPAWN[id] ?? { x: 0, z: 0, yaw: 0, pitch: 0 };
+    const pending = this.state.pendingSpawn;
+    this.state.pendingSpawn = null;
+    const s = pending ?? SPAWN[id] ?? { x: 0, z: 0, yaw: 0, pitch: 0 };
     const spawn = new Vector3(s.x, 0, s.z);
     spawn.x = Math.max(-WORLD_LIMIT, Math.min(WORLD_LIMIT, spawn.x));
     spawn.z = Math.max(-WORLD_LIMIT, Math.min(WORLD_LIMIT, spawn.z));
@@ -110,6 +135,6 @@ export class SceneManager {
       spawn.z,
     );
     this.world.yaw = s.yaw;
-    this.world.pitch = s.pitch;
+    this.world.pitch = s.pitch ?? 0;
   }
 }
