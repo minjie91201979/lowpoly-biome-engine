@@ -1,7 +1,8 @@
-/** 跨群系特效：河面/熔岩贴图滚动 + 火山喷发/火柱 + 雪地脚印 */
+/** 跨群系特效：河面/熔岩贴图滚动 + 火山喷发/火柱 + 雪地脚印 + 传送阵 */
 import type { MeshBasicMaterial } from 'three';
 import { lerp } from '../core/math';
 import { updateFootprints } from '../scene/ice/footprints';
+import { updatePortalFx } from '../scene/shared/portalMarker';
 import type { GameState } from '../world/GameState';
 import type { World } from '../world/World';
 
@@ -9,6 +10,8 @@ export class BiomeFxSystem {
   readonly name = 'BiomeFxSystem';
 
   update(dt: number, world: World, state: GameState, time = 0): void {
+    updatePortalFx(dt, time, world);
+
     if (state.biome === 'volcano') {
       for (let i = 0; i < world.flowTexs.length; i++) {
         world.flowTexs[i]!.offset.y -= dt * (0.11 + i * 0.013);

@@ -20,6 +20,7 @@ import type { BridgeRuntime } from '../scene/terrain/height';
 import type { FootprintRuntime } from '../scene/ice/footprints';
 import type { IceReflectState } from '../scene/ice/reflection';
 import type { RfTree } from '../scene/vegetation/jungle';
+import type { PortalFxRuntime } from '../scene/shared/portalMarker';
 import type {
   FarmFxRuntime,
   FarmPlotRuntime,
@@ -107,6 +108,7 @@ export class World {
   horses: HorseRuntime[] = [];
   villagers: VillagerRuntime[] = [];
   graves: GraveRuntime[] = [];
+  portals: PortalFxRuntime[] = [];
 
   yaw = 0;
   pitch = 0;
@@ -155,6 +157,7 @@ export class World {
     this.horses = [];
     this.villagers = [];
     this.graves = [];
+    this.portals = [];
   }
 
   addCollider(x: number, z: number, r: number, top?: number): void {
