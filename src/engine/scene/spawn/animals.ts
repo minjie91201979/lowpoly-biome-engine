@@ -8,7 +8,7 @@ import type { AnimalEntity } from '../../world/entities';
 import type { GameState } from '../../world/GameState';
 import type { World } from '../../world/World';
 import { isInLake } from '../plains/query';
-import { isInLavaChannel } from '../terrain/height';
+import { isInIslandOcean, isInLavaChannel } from '../terrain/height';
 import {
   inFarmRegion,
   inStableRegion,
@@ -64,6 +64,7 @@ export function respawnAnimals(world: World, state: GameState): void {
       const bad =
         (state.biome === 'plains' && isInLake(world, spot.x, spot.z, 2)) ||
         (state.biome === 'volcano' && isInLavaChannel(spot.x, spot.z, 2)) ||
+        (state.biome === 'island' && isInIslandOcean(spot.x, spot.z, 1)) ||
         (state.biome === 'village' &&
           (isOnVillagePath(spot.x, spot.z, 2) ||
             villageBuildingDist(spot.x, spot.z) < 12 ||

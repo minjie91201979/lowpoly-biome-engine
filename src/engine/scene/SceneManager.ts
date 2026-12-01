@@ -1,6 +1,8 @@
 import { Group, Vector3 } from 'three';
 import type { WebGLRenderer } from 'three';
+import { BIOMES } from '../config/biomes';
 import { PHYS } from '../config/physics';
+import { ISLAND_SPAWN } from '../config/island';
 import {
   CANYON_VILLAGE_HUB,
   ICE_HUB,
@@ -14,8 +16,10 @@ import { disposeObject } from '../core/dispose';
 import type { CombatSystem } from '../systems/CombatSystem';
 import type { BiomeId } from '../types';
 import type { GameState } from '../world/GameState';
+import { markBiomeVisited } from '../world/save';
 import type { World } from '../world/World';
 import type { BiomeScene } from './BiomeScene';
+import { buildGatherNodes } from './shared/gatherNodes';
 import { heightAt, initLakeFloors, surfaceHeightAt } from './terrain/height';
 
 const SPAWN: Partial<Record<BiomeId, { x: number; z: number; yaw: number; pitch: number }>> = {
@@ -41,6 +45,12 @@ const SPAWN: Partial<Record<BiomeId, { x: number; z: number; yaw: number; pitch:
     pitch: 0,
   },
   village: { x: 0, z: 126, yaw: Math.PI, pitch: 0 },
+  island: {
+    x: ISLAND_SPAWN.x,
+    z: ISLAND_SPAWN.z,
+    yaw: ISLAND_SPAWN.yaw,
+    pitch: ISLAND_SPAWN.pitch,
+  },
 };
 
 /** 按需动态加载，Vite 拆成独立 chunk；首次进入某群系才下载 */
@@ -52,6 +62,7 @@ const LOADERS: Record<BiomeId, () => Promise<BiomeScene>> = {
   ice: async () => (await import('./biomes/ice')).iceScene,
   volcano: async () => (await import('./biomes/volcano')).volcanoScene,
   village: async () => (await import('./biomes/village')).villageScene,
+  island: async () => (await import('./biomes/island')).islandScene,
 };
 
 export class SceneManager {
@@ -99,16 +110,23 @@ export class SceneManager {
       surfaceHeightAt(id, x, z, this.world.bridges);
 
     this.current = scene;
-    scene.build({
-      world: this.world,
-      state: this.state,
-      renderer: this.renderer,
-      group,
-    });
+    await Promise.resolve(
+      scene.build({
+        world: this.world,
+        state: this.state,
+        renderer: this.renderer,
+        group,
+      }),
+    );
+    if (seq !== this.loadSeq) return;
 
+    buildGatherNodes(this.world, id, group);
     this.spawnPlayer(id);
     this.state.camHeight = this.state.defaultCam[id] || 11;
     this.combat?.reset(this.world, this.state);
+    if (markBiomeVisited(this.state, id)) {
+      this.state.pendingVisitToast = `到了${BIOMES[id].name}`;
+    }
   }
 
   private unload(): void {

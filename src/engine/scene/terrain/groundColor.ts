@@ -1,11 +1,12 @@
 import { Color } from 'three';
 import { ICE_LAKE_SPECS, RF_RIVER_HALF, VL_START_Z } from '../../config/geo';
+import { ISLAND_COLORS, ISLAND_RIVER, islandRiverClosest } from '../../config/island';
 import { VILLAGE_SQUARE } from '../../config/village';
 import { LAKE_SPECS } from '../../config/world';
 import { clamp, fbm, smoothstep } from '../../core/math';
 import type { BiomeConfig, BiomeId } from '../../types';
 import { villagePathDist } from '../village/query';
-import { rfRiverX, volcanoLavaHalf, volcanoLavaX } from './height';
+import { islandArchipelagoHeight, rfRiverX, volcanoLavaHalf, volcanoLavaX } from './height';
 
 export function groundColor(
   biome: BiomeId,
@@ -107,6 +108,28 @@ export function groundColor(
     }
     c.lerp(new Color(0xc0a276), pathMask * 0.85);
     c.lerp(new Color(0x9c8058), pathMask * smoothstep(0.55, 0.9, n2) * 0.4);
+  } else if (biome === 'island') {
+    const ih = islandArchipelagoHeight(x, z);
+    // 缓坡沙滩带宽（含水下浅架上的沙底）
+    const sandBand = smoothstep(-3.2, 0.6, ih) * (1 - smoothstep(1.6, 4.5, ih));
+    c.lerp(new Color(ISLAND_COLORS.sand), sandBand * 0.95);
+    c.lerp(new Color(ISLAND_COLORS.sandWet), sandBand * (1 - smoothstep(-0.4, 1.0, ih)) * 0.55);
+    const canopy = smoothstep(3.2, 6.5, ih) * (1 - smoothstep(18, 28, ih));
+    c.lerp(new Color(ISLAND_COLORS.canopy), canopy * 0.85);
+    c.lerp(new Color(ISLAND_COLORS.bushDark), canopy * smoothstep(8, 14, ih) * 0.45);
+    // 大陆架浅水色：透出沙底 / 远架转深蓝
+    if (ih < -1.2) {
+      c.lerp(new Color(0x4a9aaa), clamp((-ih - 1.2) / 4, 0, 0.55));
+      c.lerp(new Color(0x2a5a7a), clamp((-ih - 4.5) / 6, 0, 0.75));
+    }
+    c.lerp(new Color(ISLAND_COLORS.rock), smoothstep(16, 24, ih) * 0.7);
+    c.lerp(new Color(ISLAND_COLORS.rockDark), smoothstep(24, 36, ih) * 0.65);
+    const rd = islandRiverClosest(x, z).dist;
+    if (rd < ISLAND_RIVER.bedHalf + 1.5) {
+      const bank = 1 - smoothstep(ISLAND_RIVER.waterHalf, ISLAND_RIVER.bedHalf + 1.5, rd);
+      c.lerp(new Color(0x6e5a3a), bank * 0.55);
+      c.lerp(new Color(ISLAND_COLORS.sandWet), bank * 0.35);
+    }
   }
 
   return c;

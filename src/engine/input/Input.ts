@@ -13,7 +13,9 @@ export class Input {
   private onKeyDown = (e: KeyboardEvent): void => {
     this.keys[e.code] = true;
     if (
-      ['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Space', 'KeyJ', 'KeyF'].includes(e.code)
+      ['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Space', 'KeyJ', 'KeyF', 'KeyH', 'KeyR'].includes(
+        e.code,
+      )
     ) {
       e.preventDefault();
     }

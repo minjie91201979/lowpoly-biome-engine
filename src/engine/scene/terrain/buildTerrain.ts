@@ -29,7 +29,9 @@ export function buildTerrainMesh(
           ? 144
           : biome === 'rainforest' || biome === 'volcano'
             ? 160
-            : 96;
+            : biome === 'island'
+              ? 168
+              : 96;
   const geo = new PlaneGeometry(WORLD_SIZE, WORLD_SIZE, seg, seg);
   geo.rotateX(-Math.PI / 2);
   const pos = geo.attributes.position;
@@ -71,6 +73,7 @@ export function buildTerrainMesh(
     roughness: 1,
   });
   const mesh = new Mesh(geo, mat);
+  mesh.name = 'terrainMesh';
   mesh.receiveShadow = true;
   group.add(mesh);
 }

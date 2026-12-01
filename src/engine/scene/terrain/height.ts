@@ -17,6 +17,21 @@ import {
   VL_START_Z,
 } from '../../config/geo';
 import {
+  ISLAND_MAIN_SHAPE,
+  ISLAND_OCEAN_FLOOR,
+  ISLAND_REEFS,
+  ISLAND_RIVER,
+  ISLAND_SATS,
+  ISLAND_SEA_Y,
+  ISLAND_SHELF,
+  islandRiverAlongWeight,
+  islandRiverBedY,
+  islandRiverClosest,
+  mainIslandSdf,
+  satIslandSdf,
+  type IslandSpec,
+} from '../../config/island';
+import {
   FARM_REGION,
   STABLE_REGION,
   VILLAGE_FLAT,
@@ -307,9 +322,128 @@ export function heightAt(biome: BiomeId, x: number, z: number): number {
     if (vedge > 128) {
       h += smoothstep(128, 190, vedge) * 9 * (0.7 + 0.6 * fbm(x * 0.02, z * 0.02, 3));
     }
+  } else if (biome === 'island') {
+    h = islandArchipelagoHeight(x, z);
   }
 
   return h;
+}
+
+/** 群岛大陆架底板：副岛与主岛水下相连 */
+function islandShelfHeight(x: number, z: number): number {
+  const sh = ISLAND_SHELF;
+  const ex = (x - sh.cx) / sh.rx;
+  const ez = (z - sh.cz) / sh.rz;
+  const e = Math.sqrt(ex * ex + ez * ez);
+  if (e > sh.rimEnd) return ISLAND_OCEAN_FLOOR;
+  const rim = smoothstep(sh.rimStart, sh.rimEnd, e);
+  let h = lerp(sh.y, ISLAND_OCEAN_FLOOR, rim);
+  h += (fbm(x * 0.012 + 3.1, z * 0.011 - 1.7, 3) - 0.5) * 0.55 * (1 - rim);
+  return h;
+}
+
+/**
+ * SDF → 高度：水线缓坡入海（非断崖）→ 浅架 → 内陆高原 / 岩峰。
+ * sdf>0 在岛外：长距离缓降至大陆架，不再一步掉到深海。
+ */
+function heightFromSdf(
+  sdf: number,
+  x: number,
+  z: number,
+  peakX: number,
+  peakZ: number,
+  peakR: number,
+  peakH: number,
+  plateau: number,
+  withRiver: boolean,
+): number {
+  const waterlineY = ISLAND_SEA_Y + 0.2;
+  const shelfY = ISLAND_SHELF.y;
+
+  // —— 岛外：宽缓坡沙滩 / 浅滩 ——
+  if (sdf > 0) {
+    // sdf≈0.55 约数十米外才落到架顶，避免垂直断崖
+    const t = clamp(sdf / 0.58, 0, 1);
+    const ease = t * t * (3 - 2 * t); // smoothstep
+    const soft = Math.pow(ease, 0.75);
+    let h = lerp(waterlineY, shelfY, soft);
+    // 近岸更平一点的湿沙浅坡
+    const near = 1 - smoothstep(0, 0.18, sdf);
+    h += near * 0.35;
+    h += (fbm(x * 0.04, z * 0.04, 2) - 0.5) * 0.35 * (1 - soft);
+    return h;
+  }
+
+  // —— 岛内：水线上缓升沙滩 → 高原 ——
+  const inland = clamp(-sdf, 0, 1);
+  // 近岸宽带沙滩（sdf 越接近 0 越高）
+  const beach = smoothstep(-0.3, -0.02, sdf);
+  let h = waterlineY + 0.5 + inland * (plateau + 2.2);
+  h = lerp(h, waterlineY + 1.05, beach * 0.8);
+  h += (fbm(x * 0.028, z * 0.028, 4) - 0.5) * 4.0 * inland;
+  h += (fbm(x * 0.07 + 9, z * 0.065 - 3, 2) - 0.5) * 2.0 * inland;
+
+  const pd = Math.sqrt((x - peakX) ** 2 + (z - peakZ) ** 2);
+  if (pd < peakR) {
+    const pt = 1 - pd / peakR;
+    const jag = 0.82 + 0.18 * Math.sin(x * 0.32) * Math.cos(z * 0.26);
+    h += peakH * Math.pow(pt, 1.15) * jag;
+  }
+
+  if (withRiver) {
+    const hit = islandRiverClosest(x, z);
+    if (hit.dist < ISLAND_RIVER.bedHalf) {
+      const along = islandRiverAlongWeight(hit);
+      // U 型剖面：槽心挖到海面以下，让大海平面从河道透出
+      const center = 1 - smoothstep(0, ISLAND_RIVER.waterHalf * 0.9, hit.dist);
+      const bank = 1 - smoothstep(ISLAND_RIVER.waterHalf * 0.7, ISLAND_RIVER.bedHalf, hit.dist);
+      const cutW = Math.max(center, bank * 0.7);
+      const bed = islandRiverBedY(hit.t);
+      if (along > 0 && h > bed) {
+        h = lerp(h, bed, cutW * along);
+      }
+    }
+  }
+  return h;
+}
+
+function islandSatHeight(spec: IslandSpec, x: number, z: number): number {
+  const sdf = satIslandSdf(spec, x, z);
+  return heightFromSdf(
+    sdf,
+    x,
+    z,
+    spec.peakX ?? spec.x,
+    spec.peakZ ?? spec.z,
+    (spec.rx ?? spec.r) * 0.45,
+    spec.peak,
+    4.5,
+    false,
+  );
+}
+
+export function islandArchipelagoHeight(x: number, z: number): number {
+  // 先铺大陆架，再叠主/副岛缓坡与礁石
+  let h = islandShelfHeight(x, z);
+  const s = ISLAND_MAIN_SHAPE;
+  h = Math.max(
+    h,
+    heightFromSdf(mainIslandSdf(x, z), x, z, s.peakX, s.peakZ, s.peakR, s.peakH, s.plateau, true),
+  );
+  for (const sat of ISLAND_SATS) h = Math.max(h, islandSatHeight(sat, x, z));
+  for (const r of ISLAND_REEFS) {
+    const d = Math.sqrt((x - r.x) ** 2 + (z - r.z) ** 2);
+    if (d < r.r * 2.8) {
+      const t = 1 - clamp(d / (r.r * 2.8), 0, 1);
+      // 礁石也坐在浅架上缓起，避免从深海拔地
+      h = Math.max(h, lerp(ISLAND_SHELF.y, ISLAND_SEA_Y - 0.4 + r.h, Math.pow(t, 1.15)));
+    }
+  }
+  return h;
+}
+
+export function isInIslandOcean(x: number, z: number, pad = 0): boolean {
+  return islandArchipelagoHeight(x, z) < 0.8 + pad;
 }
 
 export interface BridgeRuntime {

@@ -1,4 +1,5 @@
 /** 群系传送门：靠近自动切换场景 */
+import { ISLAND_SPAWN } from './island';
 import type { BiomeId } from '../types';
 
 export interface PortalSpawn {
@@ -353,6 +354,39 @@ export const PORTALS: readonly PortalDef[] = [
     arrival: VILLAGE_NORTH_ARRIVAL,
     label: '新手村',
     yaw: -Math.PI / 2,
+  },
+  /** 平原东偏北 → 海盗海岛 */
+  {
+    biome: 'plains',
+    x: 158,
+    z: 55,
+    r: 5.5,
+    target: 'island',
+    arrival: { x: ISLAND_SPAWN.x, z: ISLAND_SPAWN.z, yaw: ISLAND_SPAWN.yaw, pitch: ISLAND_SPAWN.pitch },
+    label: '海盗海岛',
+    yaw: -Math.PI / 2,
+  },
+  /** 海岛南岸码头旁 → 回平原 */
+  {
+    biome: 'island',
+    x: 28,
+    z: -95,
+    r: 6,
+    target: 'plains',
+    arrival: { x: 150, z: 50, yaw: Math.PI / 2 },
+    label: '平原草原',
+    yaw: Math.PI,
+  },
+  /** 新手村北口旁 → 海盗海岛（便捷入口） */
+  {
+    biome: 'village',
+    x: 0,
+    z: 138,
+    r: 4.5,
+    target: 'island',
+    arrival: { x: ISLAND_SPAWN.x, z: ISLAND_SPAWN.z, yaw: ISLAND_SPAWN.yaw, pitch: ISLAND_SPAWN.pitch },
+    label: '海盗海岛',
+    yaw: Math.PI,
   },
 ] as const;
 

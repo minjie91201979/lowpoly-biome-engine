@@ -8,8 +8,8 @@ import { Panel } from './ui/Panel';
 import './ui/styles.css';
 
 const EMPTY: HudSnapshot = {
-  biomeId: 'plains',
-  biomeName: '平原草原',
+  biomeId: 'village',
+  biomeName: '新手村',
   hp: 100,
   maxHp: 100,
   kills: 0,
@@ -33,6 +33,13 @@ const EMPTY: HudSnapshot = {
   interactConfirm: null,
   speechSpeaker: null,
   speechText: null,
+  weaponTier: 0,
+  weaponName: '村铁粗锻',
+  questLine: null,
+  itemSummary: '无材料',
+  potions: 0,
+  channelProgress: null,
+  skyMode: 'textured',
 };
 
 export default function App() {
@@ -54,7 +61,7 @@ export default function App() {
       {snap.defeated && (
         <div className="defeat">
           已倒下
-          <small>按 R 复活</small>
+          <small>按 R 回村歇息</small>
         </div>
       )}
       {snap.loadingBiome && (

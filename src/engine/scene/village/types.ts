@@ -100,6 +100,8 @@ export interface VillagerRuntime {
   labelBaseY: number;
   isChief: boolean;
   isKeeper?: boolean;
+  isSmith?: boolean;
+  isShop?: boolean;
   homeX?: number;
   homeZ?: number;
   target: { x: number; z: number };

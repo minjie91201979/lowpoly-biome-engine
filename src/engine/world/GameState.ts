@@ -1,4 +1,8 @@
 import { DEFAULT_CAM } from '../config/biomes';
+import { FIRST_QUEST_CURSOR } from '../config/save';
+import { SKY_FX, type SkyDecorMode } from '../config/sky';
+import type { QuestRuntime } from '../config/quests';
+import type { ItemId } from '../config/items';
 import type { BiomeId, InteractConfirm } from '../types';
 
 export interface GameState {
@@ -26,11 +30,32 @@ export interface GameState {
   speechText: string | null;
   /** 传送到达后的出生点，用完即清空 */
   pendingSpawn: { x: number; z: number; yaw: number; pitch: number } | null;
+
+  /** 账户层：背包 */
+  items: Partial<Record<ItemId, number>>;
+  /** 武器强化档位 0–3 */
+  weaponTier: number;
+  /** 当前任务 */
+  quest: QuestRuntime | null;
+  /** 下一可接主线任务 id；`__done__` 表示主线结束 */
+  questCursor: string | null;
+  /** 是否已有存档（用于复活文案） */
+  hasSave: boolean;
+  /** 受击打断采集读条 */
+  interruptChannel: boolean;
+  /** 死亡回村切图后补短暂无敌 */
+  pendingReviveBuff: boolean;
+  /** 已到访群系（首达 toast） */
+  visitedBiomes: BiomeId[];
+  /** 首达提示，由 InteractSystem 消费 */
+  pendingVisitToast: string | null;
+  /** 天空装饰：贴图 / 程序化（旧） */
+  skyMode: SkyDecorMode;
 }
 
 export function createGameState(): GameState {
   return {
-    biome: 'plains',
+    biome: 'village',
     time: 12,
     light: 1,
     fog: 0.006,
@@ -52,5 +77,15 @@ export function createGameState(): GameState {
     speechSpeaker: null,
     speechText: null,
     pendingSpawn: null,
+    items: {},
+    weaponTier: 0,
+    quest: null,
+    questCursor: FIRST_QUEST_CURSOR,
+    hasSave: false,
+    interruptChannel: false,
+    pendingReviveBuff: false,
+    visitedBiomes: ['village'],
+    pendingVisitToast: null,
+    skyMode: SKY_FX.defaultMode,
   };
 }

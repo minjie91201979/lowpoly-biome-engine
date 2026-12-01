@@ -1,5 +1,7 @@
 import { BIOMES } from './config/biomes';
 import { COMBAT } from './config/combat';
+import { getWeaponDef } from './config/progression';
+import { questHudLine } from './config/quests';
 import type { SceneManager } from './scene/SceneManager';
 import { respawnAnimals } from './scene/spawn/animals';
 import { respawnBirds } from './scene/spawn/birds';
@@ -7,6 +9,7 @@ import type { CombatSystem } from './systems/CombatSystem';
 import type { InteractSystem } from './systems/InteractSystem';
 import type { PortalSystem } from './systems/PortalSystem';
 import type { BiomeId, HudListener, HudSnapshot } from './types';
+import { summarizeItems } from './world/inventory';
 import type { GameState } from './world/GameState';
 import type { World } from './world/World';
 
@@ -100,6 +103,7 @@ export class GameFacade {
   }
 
   private snapshot(): HudSnapshot {
+    const weapon = getWeaponDef(this.state.weaponTier);
     return {
       biomeId: this.state.biome,
       biomeName: BIOMES[this.state.biome].name,
@@ -126,6 +130,13 @@ export class GameFacade {
       interactConfirm: this.state.interactConfirm,
       speechSpeaker: this.state.speechSpeaker,
       speechText: this.state.speechText,
+      weaponTier: this.state.weaponTier,
+      weaponName: weapon.name,
+      questLine: questHudLine(this.state.quest),
+      itemSummary: summarizeItems(this.state),
+      potions: this.state.items.potion_hp ?? 0,
+      channelProgress: this.interact?.channelProgress ?? null,
+      skyMode: this.state.skyMode,
     };
   }
 }

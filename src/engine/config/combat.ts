@@ -42,6 +42,7 @@ export const MONSTER_SPECS: Record<BiomeId, MonsterSpec> = {
   ice: { body: 0x4a6b82, dark: 0x2e4557, horn: 0xeaf6ff, hp: [58, 75], dmg: [8, 12], speed: [3.0, 4.4] },
   volcano: { body: 0x8a2e1c, dark: 0x521a10, horn: 0xffb46b, hp: [60, 78], dmg: [9, 13], speed: [3.2, 4.8] },
   village: { body: 0x6b4a35, dark: 0x4a3122, horn: 0xe0cfa8, hp: [30, 42], dmg: [3, 6], speed: [2.6, 3.6] },
+  island: { body: 0x4a6b5c, dark: 0x2e4538, horn: 0xe8d6a0, hp: [52, 70], dmg: [8, 12], speed: [3.4, 4.8] },
 };
 
 /** 盗墓冒出的骷髅 */
@@ -53,3 +54,21 @@ export const SKELETON_SPEC: MonsterSpec = {
   dmg: [7, 11],
   speed: [4.2, 5.6],
 };
+
+/** 海岛章鱼 BOSS（领地栓绳，见 ISLAND_OCTOPUS_LEASH） */
+export const OCTOPUS_BOSS_SPEC: MonsterSpec = {
+  body: 0x8b3d9e,
+  dark: 0xa050b8,
+  horn: 0xc070d0,
+  hp: [220, 260],
+  dmg: [14, 20],
+  speed: [2.2, 2.8],
+};
+
+export const OCTOPUS_BOSS = {
+  radius: 5.5,
+  hitRadius: 4.2,
+  attackRange: 7.2,
+  /** 领地内感知半径（仍受 leash 约束） */
+  detectRadius: 20,
+} as const;

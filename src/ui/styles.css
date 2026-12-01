@@ -215,6 +215,25 @@ input[type=range] {
   color: #7fa8d8;
   font-size: 11px;
 }
+.hud .quest {
+  margin-top: 4px;
+  color: #ffe6a0;
+  font-size: 12px;
+  font-weight: 600;
+}
+.channel {
+  margin-top: 6px;
+  width: 160px;
+  height: 6px;
+  border-radius: 4px;
+  overflow: hidden;
+  background: rgba(0, 0, 0, .45);
+  border: 1px solid rgba(180, 220, 140, .35);
+}
+.channel-fill {
+  height: 100%;
+  background: linear-gradient(90deg, #7bc96f, #d7e86a);
+}
 .hpwrap {
   display: flex;
   align-items: center;

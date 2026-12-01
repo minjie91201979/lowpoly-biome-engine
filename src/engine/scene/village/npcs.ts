@@ -10,7 +10,7 @@ import {
   SRGBColorSpace,
   Vector3,
 } from 'three';
-import { INTERACT } from '../../config/interact';
+import { INTERACT, SHOP_NAME, SHOP_SPAWN, SMITH_NAME, SMITH_SPAWN } from '../../config/interact';
 import { linesForNpc } from '../../config/npc-dialogue';
 import {
   CHIEF_NAME,
@@ -287,6 +287,13 @@ export function newVillagerTarget(a: VillagerRuntime): void {
       a.target.z = rand(STABLE_PADDOCK.z0 + 1.5, STABLE_PADDOCK.z1 - 1.5);
       return;
     }
+    if (a.isSmith || a.isShop) {
+      const hx = a.homeX ?? 0;
+      const hz = a.homeZ ?? 0;
+      a.target.x = hx + rand(-2.5, 2.5);
+      a.target.z = hz + rand(-2.5, 2.5);
+      return;
+    }
     if (a.homeX !== undefined && a.homeZ !== undefined && Math.random() < 0.65) {
       a.target.x = a.homeX + rand(-16, 16);
       a.target.z = a.homeZ + rand(-16, 16);
@@ -316,13 +323,15 @@ function pushVillager(
   opts: {
     isChief: boolean;
     isKeeper?: boolean;
+    isSmith?: boolean;
+    isShop?: boolean;
     homeX?: number;
     homeZ?: number;
     speed: number;
     wait: number;
   },
 ): void {
-  const labelBaseY = opts.isChief ? 4.6 : opts.isKeeper ? 3.6 : 3.4;
+  const labelBaseY = opts.isChief ? 4.6 : opts.isKeeper || opts.isSmith || opts.isShop ? 3.6 : 3.4;
   const nameLabel = makeOverheadNameLabel(name);
   nameLabel.position.set(0, labelBaseY, 0);
   mesh.add(nameLabel);
@@ -334,6 +343,8 @@ function pushVillager(
     labelBaseY,
     isChief: opts.isChief,
     isKeeper: opts.isKeeper,
+    isSmith: opts.isSmith,
+    isShop: opts.isShop,
     homeX: opts.homeX,
     homeZ: opts.homeZ,
     target: { x: mesh.position.x, z: mesh.position.z },
@@ -378,6 +389,30 @@ export function buildVillageNPCs(world: World, group: Group, houses: Group[]): v
     isKeeper: true,
     speed: 1.5,
     wait: 1,
+  });
+
+  const smith = makeVillager(3);
+  const smithY = world.surfaceHeightAt(SMITH_SPAWN.x, SMITH_SPAWN.z);
+  smith.position.set(SMITH_SPAWN.x, smithY + 0.46, SMITH_SPAWN.z);
+  pushVillager(world, group, smith, SMITH_NAME, {
+    isChief: false,
+    isSmith: true,
+    homeX: SMITH_SPAWN.x,
+    homeZ: SMITH_SPAWN.z,
+    speed: 0.9,
+    wait: 2,
+  });
+
+  const shopkeep = makeVillager(4);
+  const shopY = world.surfaceHeightAt(SHOP_SPAWN.x, SHOP_SPAWN.z);
+  shopkeep.position.set(SHOP_SPAWN.x, shopY + 0.46, SHOP_SPAWN.z);
+  pushVillager(world, group, shopkeep, SHOP_NAME, {
+    isChief: false,
+    isShop: true,
+    homeX: SHOP_SPAWN.x,
+    homeZ: SHOP_SPAWN.z,
+    speed: 0.9,
+    wait: 2,
   });
 }
 
@@ -435,7 +470,10 @@ export function updateVillagers(dt: number, time: number, world: World): void {
   for (const v of world.villagers) {
     const p = v.mesh.position;
     if (v.talkHold > 0) v.talkHold = Math.max(0, v.talkHold - dt);
-    if (phase === 'speech') {
+    if ((v.isSmith || v.isShop) && (phase === 'gather' || phase === 'speech' || phase === 'dismiss')) {
+      v.talkHold = 0;
+      v.moving = 0;
+    } else if (phase === 'speech') {
       v.talkHold = 0;
       v.moving = 0;
       if (v.isChief) v.mesh.rotation.y = 0;

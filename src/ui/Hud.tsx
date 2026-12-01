@@ -17,12 +17,19 @@ export function Hud({ snap }: Props) {
           {Math.round(snap.hp)}/{snap.maxHp}
         </span>
       </div>
+      {snap.questLine && <div className="quest">{snap.questLine}</div>}
       <div className="muted">
-        动物 {snap.animalCount} · 飞鸟 {snap.birdCount}
+        剑·{snap.weaponName} · 药 {snap.potions} · H 使用
       </div>
+      <div className="muted">{snap.itemSummary}</div>
       <div className="muted">
         金币 {snap.gold} · 怪物 {snap.monsterCount} · 击倒 {snap.kills} · {snap.fps} FPS
       </div>
+      {snap.channelProgress != null && (
+        <div className="channel">
+          <div className="channel-fill" style={{ width: `${Math.round(snap.channelProgress * 100)}%` }} />
+        </div>
+      )}
     </div>
   );
 }

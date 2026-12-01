@@ -7,7 +7,8 @@ export type BiomeId =
   | 'rainforest'
   | 'ice'
   | 'volcano'
-  | 'village';
+  | 'village'
+  | 'island';
 
 export type AnimalKind = 'quadruped' | 'lizard' | 'monkey' | 'penguin';
 
@@ -92,6 +93,13 @@ export interface HudSnapshot {
   interactConfirm: InteractConfirm | null;
   speechSpeaker: string | null;
   speechText: string | null;
+  weaponTier: number;
+  weaponName: string;
+  questLine: string | null;
+  itemSummary: string;
+  potions: number;
+  channelProgress: number | null;
+  skyMode: 'textured' | 'procedural';
 }
 
 export type HudListener = (snap: HudSnapshot) => void;

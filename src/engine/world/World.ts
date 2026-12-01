@@ -21,6 +21,8 @@ import type { FootprintRuntime } from '../scene/ice/footprints';
 import type { IceReflectState } from '../scene/ice/reflection';
 import type { RfTree } from '../scene/vegetation/jungle';
 import type { PortalFxRuntime } from '../scene/shared/portalMarker';
+import type { IslandFxState } from '../scene/island/types';
+import type { GatherNodeRuntime } from '../scene/shared/gatherNodes';
 import type {
   FarmFxRuntime,
   FarmPlotRuntime,
@@ -30,6 +32,7 @@ import type {
   VillageFxState,
   VillagerRuntime,
 } from '../scene/village/types';
+import type { SkyDecorRuntime } from '../presentation/SkyDecor';
 import type {
   AnimalEntity,
   BirdEntity,
@@ -62,6 +65,7 @@ export class World {
 
   hemi!: HemisphereLight;
   sun!: DirectionalLight;
+  skyDecor: SkyDecorRuntime | null = null;
 
   colliders: Collider[] = [];
   platforms: Platform[] = [];
@@ -109,6 +113,14 @@ export class World {
   villagers: VillagerRuntime[] = [];
   graves: GraveRuntime[] = [];
   portals: PortalFxRuntime[] = [];
+  gatherNodes: GatherNodeRuntime[] = [];
+  islandFx: IslandFxState = {
+    waves: [],
+    marine: [],
+    water: null,
+    campfire: null,
+    flag: null,
+  };
 
   yaw = 0;
   pitch = 0;
@@ -158,6 +170,14 @@ export class World {
     this.villagers = [];
     this.graves = [];
     this.portals = [];
+    this.gatherNodes = [];
+    this.islandFx = {
+      waves: [],
+      marine: [],
+      water: null,
+      campfire: null,
+      flag: null,
+    };
   }
 
   addCollider(x: number, z: number, r: number, top?: number): void {

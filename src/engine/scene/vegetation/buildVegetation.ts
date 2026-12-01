@@ -13,7 +13,13 @@ import { MT_ROAD } from '../../config/geo';
 import { rand } from '../../core/math';
 import type { BiomeId } from '../../types';
 import type { World } from '../../world/World';
-import { isInLavaChannel, isOnIce, mountainRoadInfo, rfInRiver } from '../terrain/height';
+import {
+  isInIslandOcean,
+  isInLavaChannel,
+  isOnIce,
+  mountainRoadInfo,
+  rfInRiver,
+} from '../terrain/height';
 import {
   inFarmRegion,
   inStableRegion,
@@ -33,6 +39,8 @@ function canopyGeometry(kind: string): BufferGeometry {
       return new CylinderGeometry(0.55, 0.72, 4.4, 6);
     case 'burnt':
       return new ConeGeometry(1.4, 3.8, 5);
+    case 'palm':
+      return new ConeGeometry(2.8, 1.2, 5);
     default:
       return new DodecahedronGeometry(2.6, 0);
   }
@@ -63,6 +71,7 @@ function blocked(biome: BiomeId, world: World, x: number, z: number, pad: number
       inStableRegion(x, z, pad)
     );
   }
+  if (biome === 'island') return isInIslandOcean(x, z, pad);
   return false;
 }
 

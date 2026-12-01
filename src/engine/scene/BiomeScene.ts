@@ -12,6 +12,7 @@ export interface BuildContext {
 
 export interface BiomeScene {
   readonly id: BiomeId;
-  build(ctx: BuildContext): void;
+  /** 可同步或异步（island GLB 预加载） */
+  build(ctx: BuildContext): void | Promise<void>;
   dispose(): void;
 }

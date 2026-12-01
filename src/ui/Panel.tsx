@@ -87,6 +87,29 @@ export function Panel({ facade, snap }: Props) {
 
       <div className="section">
         <div className="label">
+          <span>天空装饰</span>
+          <b>{snap.skyMode === 'textured' ? '整图' : '程序化'}</b>
+        </div>
+        <div className="chips">
+          <button
+            type="button"
+            className={`chip${snap.skyMode === 'textured' ? ' active' : ''}`}
+            onClick={() => facade.setParam('skyMode', 'textured')}
+          >
+            整图天空
+          </button>
+          <button
+            type="button"
+            className={`chip${snap.skyMode === 'procedural' ? ' active' : ''}`}
+            onClick={() => facade.setParam('skyMode', 'procedural')}
+          >
+            低面旧版
+          </button>
+        </div>
+      </div>
+
+      <div className="section">
+        <div className="label">
           <span>镜头高度</span>
           <b>{Math.round(snap.camHeight)} m</b>
         </div>
@@ -194,7 +217,9 @@ export function Panel({ facade, snap }: Props) {
       <div className="hint">
         <kbd>WASD</kbd> 移动 · <kbd>QE</kbd> 平移 · <kbd>Shift</kbd> 加速
         <br />
-        <kbd>Space</kbd> 跳跃 · <kbd>J</kbd> 攻击 · <kbd>R</kbd> 复活
+        <kbd>Space</kbd> 跳跃 · <kbd>J</kbd> 攻击 · <kbd>R</kbd> 回村
+        <br />
+        <kbd>F</kbd> 交互 · <kbd>H</kbd> 用药 · 水井存档
         <br />
         鼠标拖拽转向 · 滚轮调镜头
       </div>

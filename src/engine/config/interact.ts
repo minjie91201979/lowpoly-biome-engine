@@ -4,6 +4,7 @@ export const INTERACT = {
   npcRange: 3.4,
   bellRange: 7.6,
   graveRange: 2.8,
+  wellRange: 3.2,
   gatherTimeout: 16,
   gatherArrive: 2.4,
   lineDuration: 4.6,
@@ -21,6 +22,16 @@ export const INTERACT = {
   goldPickupRange: 1.85,
   toastDuration: 3.6,
 } as const;
+
+/** 水井世界坐标（与 buildVillage 一致） */
+export const WELL_POS = { x: 12, z: 10 } as const;
+
+/** 铁匠 / 杂货固定站位（铺前门前） */
+export const SMITH_SPAWN = { x: -74, z: 86 } as const;
+export const SHOP_SPAWN = { x: -14, z: 98 } as const;
+
+export const SMITH_NAME = '铁柱';
+export const SHOP_NAME = '福贵';
 
 /** 与 buildVillage 钟楼坐标一致 */
 export const BELL_TOWER = { x: 7, z: -5 } as const;

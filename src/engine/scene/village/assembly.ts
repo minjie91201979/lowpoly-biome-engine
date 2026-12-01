@@ -9,6 +9,12 @@ import type { VillagerRuntime } from './types';
 function assignSlots(villagers: VillagerRuntime[]): void {
   const others: VillagerRuntime[] = [];
   for (const v of villagers) {
+    // 铁柱/福贵留守铺面，不进集会队列
+    if (v.isSmith || v.isShop) {
+      v.assembleX = undefined;
+      v.assembleZ = undefined;
+      continue;
+    }
     if (v.isChief) {
       v.assembleX = CHIEF_SPEAK.x;
       v.assembleZ = CHIEF_SPEAK.z;

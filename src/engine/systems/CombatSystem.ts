@@ -12,19 +12,40 @@ import {
   Vector3,
   type Group,
 } from 'three';
-import { COMBAT, MONSTER_SPECS, SKELETON_SPEC } from '../config/combat';
+import {
+  COMBAT,
+  MONSTER_SPECS,
+  OCTOPUS_BOSS,
+  OCTOPUS_BOSS_SPEC,
+  SKELETON_SPEC,
+} from '../config/combat';
+import { ISLAND_OCTOPUS, ISLAND_OCTOPUS_LEASH } from '../config/island';
 import { INTERACT } from '../config/interact';
+import { ITEMS } from '../config/items';
+import { rollMonsterLoot } from '../config/loot';
+import { CRIT_MULT, getWeaponDef } from '../config/progression';
 import { PHYS } from '../config/physics';
 import { WORLD_LIMIT } from '../config/world';
 import { clamp, lerp, rand } from '../core/math';
 import { PLAYER_SWORD_REST } from '../presentation/PlayerView';
 import { makeMonster } from '../presentation/MonsterView';
 import { makeSkeleton } from '../presentation/SkeletonView';
+import {
+  playOctopusAnim,
+  spawnOctopusBoss as createOctopusBossView,
+  updateOctopusAnim,
+  type OctopusRuntime,
+} from '../scene/island/octopusBoss';
 import { isInLake } from '../scene/plains/query';
-import { isInLavaChannel, isOnIce } from '../scene/terrain/height';
+import { isInIslandOcean, isInLavaChannel, isOnIce } from '../scene/terrain/height';
+import { addItem } from '../world/inventory';
+import { noteHuntKill, noteItemGained } from '../world/quest';
 import type { GameState } from '../world/GameState';
 import type { World } from '../world/World';
 import { moveWithCollision, pushOutStatic } from './Physics';
+
+type ReviveHandler = (world: World, state: GameState) => void;
+type LootToast = (state: GameState, text: string) => void;
 
 export type MonsterState = 'patrol' | 'chase' | 'attack' | 'hurt' | 'dead';
 
@@ -46,6 +67,17 @@ export interface MonsterEntity {
   /** 盗墓骷髅：击杀后掉落可拾取金币 */
   isSkeleton?: boolean;
   droppedLoot?: boolean;
+  /** 领地栓绳：出圈不追击/不攻击 */
+  homeX?: number;
+  homeZ?: number;
+  leashR?: number;
+  radius?: number;
+  hitRadius?: number;
+  attackRange?: number;
+  detectRadius?: number;
+  isOctopusBoss?: boolean;
+  /** Blender 骨骼动画运行时 */
+  octopusRt?: OctopusRuntime;
 }
 
 export interface GoldDrop {
@@ -84,7 +116,17 @@ export class CombatSystem {
   private readonly coinGeo = new CylinderGeometry(0.28, 0.28, 0.08, 10);
   private readonly hitOffset = new Vector3();
   private prevKeys: Record<string, boolean> = {};
+  private onRevive: ReviveHandler | null = null;
+  private onLootToast: LootToast | null = null;
   dirty = false;
+
+  bindRevive(handler: ReviveHandler): void {
+    this.onRevive = handler;
+  }
+
+  bindLootToast(handler: LootToast): void {
+    this.onLootToast = handler;
+  }
 
   consumeDirty(): boolean {
     const d = this.dirty;
@@ -106,8 +148,9 @@ export class CombatSystem {
     this.clearEffects(world);
     for (const m of this.monsters) world.worldGroup?.remove(m.mesh);
     this.monsters = [];
-    state.hp = COMBAT.playerHP;
-    state.maxHp = COMBAT.playerHP;
+    // 账户层（gold/items/weaponTier/quest）保留；仅重置场景战斗态
+    state.hp = state.maxHp || COMBAT.playerHP;
+    state.maxHp = state.maxHp || COMBAT.playerHP;
     state.kills = 0;
     state.defeated = false;
     this.invuln = 0;
@@ -134,6 +177,10 @@ export class CombatSystem {
     }
     world.playerAttacking = false;
     world.monsterCount = 0;
+    if (state.pendingReviveBuff) {
+      state.pendingReviveBuff = false;
+      this.invuln = 1.2;
+    }
     this.spawn(world, state);
   }
 
@@ -163,7 +210,8 @@ export class CombatSystem {
         const blocked =
           (state.biome === 'plains' && isInLake(world, x, z, 2)) ||
           (state.biome === 'ice' && isOnIce(x, z, 2)) ||
-          (state.biome === 'volcano' && isInLavaChannel(x, z, 2));
+          (state.biome === 'volcano' && isInLavaChannel(x, z, 2)) ||
+          (state.biome === 'island' && isInIslandOcean(x, z, 1));
         if (!blocked) {
           placed = true;
           break;
@@ -199,7 +247,49 @@ export class CombatSystem {
         phase: rand(0, 6.28),
       });
     }
+    if (state.biome === 'island') this.spawnOctopusBoss(world);
     world.monsterCount = this.getAliveCount();
+  }
+
+  /** 海岛章鱼 BOSS：固定领地，出圈脱战（优先 Blender 骨骼 GLB） */
+  spawnOctopusBoss(world: World): void {
+    const group = world.worldGroup;
+    if (!group) return;
+    const x = ISLAND_OCTOPUS.x;
+    const z = ISLAND_OCTOPUS.z;
+    const octopusRt = createOctopusBossView();
+    const mesh = octopusRt.root;
+    // GLB 体型略小于原程序化球模，放大以匹配碰撞半径观感
+    if (octopusRt.mixer) mesh.scale.setScalar(1.35);
+    mesh.position.set(x, Math.max(world.surfaceHeightAt(x, z) - 0.5, 0.2), z);
+    group.add(mesh);
+    playOctopusAnim(octopusRt, 'idle', 0);
+    const hp = Math.round(rand(OCTOPUS_BOSS_SPEC.hp[0], OCTOPUS_BOSS_SPEC.hp[1]));
+    this.monsters.push({
+      mesh,
+      hp,
+      maxHp: hp,
+      damage: Math.round(rand(OCTOPUS_BOSS_SPEC.dmg[0], OCTOPUS_BOSS_SPEC.dmg[1])),
+      speed: rand(OCTOPUS_BOSS_SPEC.speed[0], OCTOPUS_BOSS_SPEC.speed[1]),
+      state: 'patrol',
+      target: new Vector3(x, 0, z),
+      cooldown: 0.8,
+      windup: 0,
+      hurt: 0,
+      dead: 0,
+      flash: 0,
+      knock: new Vector3(),
+      phase: rand(0, 6.28),
+      homeX: x,
+      homeZ: z,
+      leashR: ISLAND_OCTOPUS_LEASH,
+      radius: OCTOPUS_BOSS.radius,
+      hitRadius: OCTOPUS_BOSS.hitRadius,
+      attackRange: OCTOPUS_BOSS.attackRange,
+      detectRadius: OCTOPUS_BOSS.detectRadius,
+      isOctopusBoss: true,
+      octopusRt,
+    });
   }
 
   /** 盗墓：在坟前刷一只立即追击的骷髅 */
@@ -262,13 +352,24 @@ export class CombatSystem {
 
   private revive(world: World, state: GameState): void {
     if (state.hp > 0) return;
-    state.hp = COMBAT.playerHP;
+    if (this.onRevive) {
+      this.onRevive(world, state);
+      return;
+    }
+    state.hp = state.maxHp || COMBAT.playerHP;
     state.defeated = false;
     this.invuln = 1.2;
     world.jump.vy = 0;
     world.jump.count = 0;
     world.jump.airborne = false;
     world.jump.support = null;
+  }
+
+  /** 复活后由 Game 在切村完成后调用 */
+  finishRevive(state: GameState): void {
+    state.hp = state.maxHp || COMBAT.playerHP;
+    state.defeated = false;
+    this.invuln = 1.2;
   }
 
   private updateAttack(dt: number, world: World, state: GameState): void {
@@ -339,24 +440,25 @@ export class CombatSystem {
       const dx = m.mesh.position.x - px;
       const dz = m.mesh.position.z - pz;
       const dist = Math.sqrt(dx * dx + dz * dz);
-      if (dist > COMBAT.attackRange + 1) continue;
+      const hitPad = m.hitRadius ?? 1;
+      if (dist > COMBAT.attackRange + hitPad) continue;
       let diff = Math.atan2(dx, dz) - world.yaw;
       while (diff > Math.PI) diff -= Math.PI * 2;
       while (diff < -Math.PI) diff += Math.PI * 2;
       if (Math.abs(diff) > COMBAT.attackHalfAngle) continue;
 
-      const crit = Math.random() < COMBAT.critChance;
-      const dmg = Math.round(
-        rand(COMBAT.swordDamage[0], COMBAT.swordDamage[1]) * (crit ? COMBAT.critMult : 1),
-      );
+      const weapon = getWeaponDef(state.weaponTier);
+      const crit = Math.random() < weapon.critChance;
+      const dmg = Math.round(rand(weapon.damage[0], weapon.damage[1]) * (crit ? CRIT_MULT : 1));
       m.hp -= dmg;
       m.flash = 0.22;
       m.hurt = COMBAT.hurtDuration;
       const len = Math.max(0.001, dist);
-      m.knock.set((dx / len) * 7, 0, (dz / len) * 7);
+      const knock = m.isOctopusBoss ? 3.5 : 7;
+      m.knock.set((dx / len) * knock, 0, (dz / len) * knock);
       this.spawnHitEffect(
         world,
-        m.mesh.position.clone().add(this.hitOffset.set(0, 1.5, 0)),
+        m.mesh.position.clone().add(this.hitOffset.set(0, m.isOctopusBoss ? 4 : 1.5, 0)),
         crit ? 0xffcf4d : 0xff7a3c,
         crit ? 14 : 9,
       );
@@ -369,10 +471,38 @@ export class CombatSystem {
         if (m.isSkeleton && !m.droppedLoot) {
           m.droppedLoot = true;
           this.spawnGoldDrop(world, m.mesh.position.x, m.mesh.position.z);
+        } else if (!m.isSkeleton) {
+          this.grantMonsterLoot(state);
+          noteHuntKill(state, state.biome);
+          if (m.isOctopusBoss) {
+            state.gold += 25;
+            this.onLootToast?.(state, '击败章鱼怪！额外金币+25');
+            this.dirty = true;
+          }
         }
       }
     }
     if (hitAny) this.screenFlash('#7df0ff', 0.1);
+  }
+
+  private grantMonsterLoot(state: GameState): void {
+    const loot = rollMonsterLoot(state.biome);
+    if (loot.gold > 0) {
+      state.gold += loot.gold;
+      this.dirty = true;
+    }
+    const parts: string[] = [];
+    if (loot.gold > 0) parts.push(`金币+${loot.gold}`);
+    for (const [id, n] of Object.entries(loot.items)) {
+      if (!n) continue;
+      addItem(state, id as keyof typeof ITEMS, n);
+      noteItemGained(state, id as keyof typeof ITEMS, n);
+      parts.push(`${ITEMS[id as keyof typeof ITEMS].name}+${n}`);
+    }
+    if (parts.length > 0) {
+      this.onLootToast?.(state, `缴获 ${parts.join(' · ')}`);
+      this.dirty = true;
+    }
   }
 
   private damagePlayer(world: World, state: GameState, amount: number, source: Vector3): void {
@@ -382,6 +512,7 @@ export class CombatSystem {
     if (Math.abs(player.position.y - source.y) > COMBAT.verticalHitTolerance) return;
 
     state.hp = Math.max(0, state.hp - amount);
+    state.interruptChannel = true;
     this.invuln = COMBAT.invulnDuration;
     this.screenFlash('#ff2020', 0.34);
     const dx = player.position.x - source.x;
@@ -404,6 +535,19 @@ export class CombatSystem {
       const dx = px - p.x;
       const dz = pz - p.z;
       const dist = Math.sqrt(dx * dx + dz * dz);
+      const colR = m.radius ?? PHYS.monsterR;
+      const atkRange = m.attackRange ?? COMBAT.monsterAttackRange;
+      const detectR = m.detectRadius ?? COMBAT.detectRadius;
+      const leashed = m.leashR !== undefined && m.homeX !== undefined && m.homeZ !== undefined;
+      const homeX = m.homeX ?? 0;
+      const homeZ = m.homeZ ?? 0;
+      const leashR = m.leashR ?? 0;
+      const playerFromHome = leashed
+        ? Math.hypot(px - homeX, pz - homeZ)
+        : 0;
+      const selfFromHome = leashed ? Math.hypot(p.x - homeX, p.z - homeZ) : 0;
+      /** 玩家在领地外：BOSS 脱战，只回巢，不攻击 */
+      const playerInLeash = !leashed || playerFromHome <= leashR;
 
       if (m.state === 'dead') {
         m.dead += dt;
@@ -425,9 +569,11 @@ export class CombatSystem {
 
       if (m.hurt > 0) {
         m.hurt -= dt;
-        moveWithCollision(world, p, m.knock.x * dt, m.knock.z * dt, PHYS.monsterR, m.mesh);
+        moveWithCollision(world, p, m.knock.x * dt, m.knock.z * dt, colR, m.mesh);
         m.knock.multiplyScalar(Math.max(0, 1 - dt * 6));
-        if (m.hurt <= 0) m.state = dist < COMBAT.detectRadius ? 'chase' : 'patrol';
+        if (m.hurt <= 0) {
+          m.state = playerInLeash && dist < detectR ? 'chase' : 'patrol';
+        }
       }
 
       const bodyMat = m.mesh.userData.bodyMat as MeshStandardMaterial | undefined;
@@ -440,46 +586,96 @@ export class CombatSystem {
       }
 
       if (m.cooldown > 0) m.cooldown -= dt;
+
+      if (leashed) {
+        if (!playerInLeash && (m.state === 'chase' || m.state === 'attack')) {
+          m.state = 'patrol';
+          m.windup = 0;
+          m.target.set(homeX, 0, homeZ);
+        }
+        if (selfFromHome > leashR * 0.92) {
+          m.state = 'patrol';
+          m.windup = 0;
+          m.target.set(homeX, 0, homeZ);
+        }
+      }
+
       if (m.state !== 'hurt' && m.state !== 'attack') {
-        if (dist < COMBAT.detectRadius) m.state = 'chase';
-        else if (dist > COMBAT.detectRadius * 1.6) m.state = 'patrol';
+        if (playerInLeash && dist < detectR) m.state = 'chase';
+        else if (!playerInLeash || dist > detectR * 1.6) m.state = 'patrol';
       }
 
       if (m.state === 'attack') {
         m.windup -= dt;
         m.mesh.rotation.y = Math.atan2(dx, dz);
         if (m.windup <= 0) {
-          if (dist < COMBAT.monsterAttackRange + 0.9) {
+          if (playerInLeash && dist < atkRange + 0.9) {
             this.damagePlayer(world, state, m.damage, p);
           }
           m.cooldown = rand(COMBAT.monsterCooldown[0], COMBAT.monsterCooldown[1]);
-          m.state = 'chase';
+          m.state = playerInLeash ? 'chase' : 'patrol';
         }
       } else if (m.state === 'chase') {
         const canReach =
+          playerInLeash &&
           !world.jump.support &&
-          Math.abs(player.position.y - p.y) <= COMBAT.verticalHitTolerance;
-        if (dist < COMBAT.monsterAttackRange && m.cooldown <= 0 && canReach) {
+          Math.abs(player.position.y - p.y) <= COMBAT.verticalHitTolerance + (m.isOctopusBoss ? 2 : 0);
+        if (dist < atkRange && m.cooldown <= 0 && canReach) {
           m.state = 'attack';
           m.windup = COMBAT.monsterWindup;
-        } else if (dist > 0.1) {
+        } else if (dist > 0.1 && playerInLeash) {
           const step = Math.min(m.speed * dt, dist);
-          moveWithCollision(world, p, (dx / dist) * step, (dz / dist) * step, PHYS.monsterR, m.mesh);
-          m.mesh.rotation.y = Math.atan2(dx, dz);
+          let mx = (dx / dist) * step;
+          let mz = (dz / dist) * step;
+          if (leashed) {
+            const nx = p.x + mx;
+            const nz = p.z + mz;
+            if (Math.hypot(nx - homeX, nz - homeZ) > leashR) {
+              m.state = 'patrol';
+              m.target.set(homeX, 0, homeZ);
+              mx = 0;
+              mz = 0;
+            }
+          }
+          if (mx !== 0 || mz !== 0) {
+            moveWithCollision(world, p, mx, mz, colR, m.mesh);
+            m.mesh.rotation.y = Math.atan2(dx, dz);
+          }
         }
       } else if (m.state !== 'hurt') {
         const tdx = m.target.x - p.x;
         const tdz = m.target.z - p.z;
         const td = Math.sqrt(tdx * tdx + tdz * tdz);
-        if (td < 2.5) m.target.set(rand(-155, 155), 0, rand(-155, 155));
-        else {
+        if (td < 2.5) {
+          if (leashed) {
+            const a = rand(0, Math.PI * 2);
+            const r = rand(0, leashR * 0.55);
+            m.target.set(homeX + Math.cos(a) * r, 0, homeZ + Math.sin(a) * r);
+          } else {
+            m.target.set(rand(-155, 155), 0, rand(-155, 155));
+          }
+        } else {
           const s2 = Math.min(m.speed * 0.5 * dt, td);
-          moveWithCollision(world, p, (tdx / td) * s2, (tdz / td) * s2, PHYS.monsterR, m.mesh);
+          moveWithCollision(world, p, (tdx / td) * s2, (tdz / td) * s2, colR, m.mesh);
           m.mesh.rotation.y = Math.atan2(tdx, tdz);
         }
       }
 
-      p.y = world.surfaceHeightAt(p.x, p.z);
+      if (m.isOctopusBoss) {
+        p.y = Math.max(world.surfaceHeightAt(p.x, p.z) - 0.5, 0.2);
+        if (m.octopusRt) {
+          const anim =
+            m.state === 'attack' || m.state === 'hurt'
+              ? 'attack'
+              : m.state === 'chase' || m.state === 'patrol'
+                ? 'swim'
+                : 'idle';
+          playOctopusAnim(m.octopusRt, anim);
+          updateOctopusAnim(m.octopusRt, dt);
+        }
+      } else {
+        p.y = world.surfaceHeightAt(p.x, p.z);
+      }
       const legs = m.mesh.userData.legs as Array<{ rotation: { x: number } }> | undefined;
       const moving = m.state === 'chase' || m.state === 'patrol';
       if (legs) {

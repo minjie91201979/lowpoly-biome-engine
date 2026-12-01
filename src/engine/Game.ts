@@ -1,4 +1,8 @@
 /** 引擎入口：组装 Systems / 主循环 / Facade；React 只调用 start/stop */
+import { SAVE_SPAWN } from './config/save';
+import { STORY } from './config/story-lines';
+import { PHYS } from './config/physics';
+import { GameFacade } from './GameFacade';
 import { Input } from './input/Input';
 import { Time } from './loop/Time';
 import { buildPlayer, disposePlayer } from './presentation/PlayerView';
@@ -11,12 +15,13 @@ import { BirdSystem } from './systems/BirdSystem';
 import { CameraSystem } from './systems/CameraSystem';
 import { CombatSystem } from './systems/CombatSystem';
 import { InteractSystem } from './systems/InteractSystem';
+import { IslandSystem } from './systems/IslandSystem';
 import { PlainsFxSystem } from './systems/PlainsFxSystem';
 import { PlayerSystem } from './systems/PlayerSystem';
 import { PortalSystem } from './systems/PortalSystem';
 import { VillageSystem } from './systems/VillageSystem';
-import { GameFacade } from './GameFacade';
 import { createGameState } from './world/GameState';
+import { tryLoadIntoState } from './world/save';
 import { World } from './world/World';
 
 export class Game {
@@ -38,6 +43,7 @@ export class Game {
   private readonly birdSys = new BirdSystem();
   private readonly combatSys = new CombatSystem();
   private readonly villageSys = new VillageSystem();
+  private readonly islandSys = new IslandSystem();
   private readonly interactSys = new InteractSystem();
   private readonly portalSys = new PortalSystem();
 
@@ -59,11 +65,46 @@ export class Game {
     this.atmosphereSys.initLights(this.world);
     buildPlayer(this.world);
 
+    tryLoadIntoState(this.state);
+
     this.sceneManager = new SceneManager(this.world, this.state, this.rendererHost.renderer);
     this.sceneManager.bindCombat(this.combatSys);
     this.facade.bindSceneManager(this.sceneManager);
     this.facade.bindCombat(this.combatSys);
     this.interactSys.bindCombat(this.combatSys);
+    this.combatSys.bindLootToast((state, text) => this.interactSys.showToast(state, null, text));
+    this.combatSys.bindRevive((world, state) => {
+      const toast = state.hasSave ? STORY.reviveToast : STORY.reviveNoSave;
+      state.pendingSpawn = { ...SAVE_SPAWN };
+      state.hp = state.maxHp;
+      state.defeated = false;
+      world.jump.vy = 0;
+      world.jump.count = 0;
+      world.jump.airborne = false;
+      world.jump.support = null;
+
+      if (state.biome === 'village' && !state.loadingBiome) {
+        const player = world.player;
+        if (player) {
+          const s = SAVE_SPAWN;
+          player.position.set(
+            s.x,
+            world.surfaceHeightAt(s.x, s.z) + PHYS.footY,
+            s.z,
+          );
+          world.yaw = s.yaw;
+          world.pitch = s.pitch;
+        }
+        state.pendingSpawn = null;
+        this.combatSys.finishRevive(state);
+        this.interactSys.showToast(state, null, toast);
+        return;
+      }
+
+      state.pendingReviveBuff = true;
+      this.interactSys.showToast(state, null, toast);
+      this.facade.setBiome('village');
+    });
     this.facade.bindInteract(this.interactSys);
     this.portalSys.bindFacade(this.facade);
     this.facade.bindPortal(this.portalSys);
@@ -96,6 +137,7 @@ export class Game {
       this.interactSys.update(dt, this.world, this.state, this.input);
       this.portalSys.update(dt, this.world, this.state);
       this.villageSys.update(dt, this.world, this.state, time);
+      this.islandSys.update(dt, this.world, this.state, time);
       this.biomeFxSys.update(dt, this.world, this.state, time);
       this.atmosphereSys.update(dt, this.world, this.state);
       this.cameraSys.update(dt, this.world, this.state, this.input);
@@ -126,6 +168,7 @@ export class Game {
     cancelAnimationFrame(this.raf);
     removeEventListener('resize', this.onResize);
     this.input.unbind();
+    this.atmosphereSys.dispose(this.world);
     this.rendererHost?.dispose(this.world);
     this.rendererHost = null;
     this.sceneManager = null;

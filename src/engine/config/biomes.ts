@@ -158,6 +158,28 @@ export const BIOMES: Record<BiomeId, BiomeConfig> = {
     birds: [0xffffff, 0xf0d9a0, 0x9fc7e8],
     water: null,
   },
+  island: {
+    name: '海盗海岛',
+    groundLow: 0x3e8e3a,
+    groundHigh: 0x6bb85a,
+    fogTint: 0xb8e8f8,
+    amp: 2.2,
+    freq: 0.018,
+    tree: 'palm',
+    treeColor: 0x3e8e3a,
+    trunk: 0x8b5a2b,
+    treeCount: 120,
+    rockColor: 0xc4a882,
+    rockCount: 36,
+    grassColor: 0x7ec85a,
+    grassCount: 2800,
+    animals: [
+      { kind: 'lizard', color: 0x66b04c },
+      { kind: 'quadruped', color: 0xd2b48c },
+    ],
+    birds: [0xffffff, 0xf5f5f0, 0xe8eef5],
+    water: 0x29b6c8,
+  },
 };
 
 export const BIOME_ORDER: BiomeId[] = [
@@ -168,6 +190,7 @@ export const BIOME_ORDER: BiomeId[] = [
   'ice',
   'volcano',
   'village',
+  'island',
 ];
 
 export const DEFAULT_CAM: Record<BiomeId, number> = {
@@ -178,4 +201,5 @@ export const DEFAULT_CAM: Record<BiomeId, number> = {
   ice: 11,
   volcano: 26,
   village: 13,
+  island: 28,
 };

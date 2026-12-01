@@ -101,12 +101,11 @@ export const KEEPER_NAME = '马伯';
 /** 玩家靠近 NPC 时显示头顶名牌的距离 */
 export const NPC_NAME_SHOW_DIST = 9;
 
-/** 居民姓名池，按民居顺序分配 */
+/** 居民姓名池，按民居顺序分配；铁柱/福贵固定站铺不进此池 */
 export const RESIDENT_NAMES: readonly string[] = [
   '阿福',
   '小禾',
   '春兰',
-  '铁柱',
   '桂花',
   '木生',
   '秋月',
@@ -116,7 +115,6 @@ export const RESIDENT_NAMES: readonly string[] = [
   '秀兰',
   '阿牛',
   '梅香',
-  '福贵',
   '小满',
   '二狗',
   '桃花',
