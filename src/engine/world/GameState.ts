@@ -3,10 +3,20 @@ import { FIRST_QUEST_CURSOR } from '../config/save';
 import { SKY_FX, type SkyDecorMode } from '../config/sky';
 import type { QuestRuntime } from '../config/quests';
 import type { ItemId } from '../config/items';
+import type { EditorTool, HeightBrushMode } from '../editor/scene-document';
 import type { BiomeId, InteractConfirm } from '../types';
 
 export interface GameState {
+  /** 当前场景 id（内置 BiomeId 或 custom_*） */
+  sceneId: string;
+  /** 程序化基底群系（custom 场景指向模板） */
   biome: BiomeId;
+  /** 场景绘制编辑模式 */
+  editorMode: boolean;
+  editorTool: EditorTool;
+  editorBrushRadius: number;
+  editorBrushStrength: number;
+  editorBrushMode: HeightBrushMode;
   time: number;
   light: number;
   fog: number;
@@ -55,7 +65,13 @@ export interface GameState {
 
 export function createGameState(): GameState {
   return {
+    sceneId: 'village',
     biome: 'village',
+    editorMode: false,
+    editorTool: 'height',
+    editorBrushRadius: 12,
+    editorBrushStrength: 0.55,
+    editorBrushMode: 'raise',
     time: 12,
     light: 1,
     fog: 0.006,

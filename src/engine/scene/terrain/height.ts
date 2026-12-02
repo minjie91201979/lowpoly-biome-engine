@@ -37,6 +37,9 @@ import {
   VILLAGE_FLAT,
 } from '../../config/village';
 import { LAKE_SPECS, type LakeSpec } from '../../config/world';
+import { sampleHeightOffset } from '../../editor/height-grid';
+import { riverCarveAmount } from '../../editor/river-ops';
+import { getActiveSceneDoc } from '../../editor/store';
 import { clamp, fbm, lerp, smoothstep } from '../../core/math';
 import type { BiomeId } from '../../types';
 
@@ -219,9 +222,8 @@ export function isOnIce(x: number, z: number, pad = 0): boolean {
 }
 
 export function heightAt(biome: BiomeId, x: number, z: number): number {
-  if (biome === 'mountain') return mountainHeight(x, z);
-
-  let h = baseTerrainHeight(biome, x, z);
+  let h =
+    biome === 'mountain' ? mountainHeight(x, z) : baseTerrainHeight(biome, x, z);
 
   if (biome === 'plains') {
     for (const L of LAKE_SPECS) {
@@ -324,6 +326,13 @@ export function heightAt(biome: BiomeId, x: number, z: number): number {
     }
   } else if (biome === 'island') {
     h = islandArchipelagoHeight(x, z);
+  }
+
+  // 场景编辑覆盖层：加性高度格 + 河道挖槽
+  const doc = getActiveSceneDoc();
+  if (doc) {
+    h += sampleHeightOffset(doc.heightGrid, x, z);
+    h -= riverCarveAmount(doc.rivers, x, z);
   }
 
   return h;

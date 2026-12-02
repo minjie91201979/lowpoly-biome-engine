@@ -1,5 +1,7 @@
 /** 引擎公共类型：群系 ID、碰撞体、HUD 快照 */
 
+import type { EditorTool, HeightBrushMode } from './editor/scene-document';
+
 export type BiomeId =
   | 'plains'
   | 'mountain'
@@ -68,6 +70,7 @@ export interface InteractConfirm {
 }
 
 export interface HudSnapshot {
+  sceneId: string;
   biomeId: BiomeId;
   biomeName: string;
   hp: number;
@@ -100,6 +103,12 @@ export interface HudSnapshot {
   potions: number;
   channelProgress: number | null;
   skyMode: 'textured' | 'procedural';
+  editorMode: boolean;
+  editorTool: EditorTool;
+  editorBrushRadius: number;
+  editorBrushStrength: number;
+  editorBrushMode: HeightBrushMode;
+  customScenes: Array<{ id: string; name: string; baseBiome: BiomeId }>;
 }
 
 export type HudListener = (snap: HudSnapshot) => void;

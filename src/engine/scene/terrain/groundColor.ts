@@ -4,6 +4,8 @@ import { ISLAND_COLORS, ISLAND_RIVER, islandRiverClosest } from '../../config/is
 import { VILLAGE_SQUARE } from '../../config/village';
 import { LAKE_SPECS } from '../../config/world';
 import { clamp, fbm, smoothstep } from '../../core/math';
+import { closestRiverDist } from '../../editor/river-ops';
+import { getActiveSceneDoc } from '../../editor/store';
 import type { BiomeConfig, BiomeId } from '../../types';
 import { villagePathDist } from '../village/query';
 import { islandArchipelagoHeight, rfRiverX, volcanoLavaHalf, volcanoLavaX } from './height';
@@ -129,6 +131,16 @@ export function groundColor(
       const bank = 1 - smoothstep(ISLAND_RIVER.waterHalf, ISLAND_RIVER.bedHalf + 1.5, rd);
       c.lerp(new Color(0x6e5a3a), bank * 0.55);
       c.lerp(new Color(ISLAND_COLORS.sandWet), bank * 0.35);
+    }
+  }
+
+  const doc = getActiveSceneDoc();
+  if (doc?.rivers.length) {
+    const { dist, river } = closestRiverDist(doc.rivers, x, z);
+    if (river && dist < river.bedHalf + 2) {
+      const wet = 1 - smoothstep(river.bedHalf * 0.45, river.bedHalf + 2, dist);
+      c.lerp(new Color(0x5a6b4a), wet * 0.42);
+      c.lerp(new Color(0x6e5a3a), wet * 0.38);
     }
   }
 

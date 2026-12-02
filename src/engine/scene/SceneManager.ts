@@ -13,7 +13,10 @@ import {
 } from '../config/portals';
 import { WORLD_LIMIT } from '../config/world';
 import { disposeObject } from '../core/dispose';
+import { isBuiltinBiomeId } from '../editor/scene-document';
+import { activateSceneDoc, resolveBaseBiome } from '../editor/store';
 import type { CombatSystem } from '../systems/CombatSystem';
+import type { EditorSystem } from '../systems/EditorSystem';
 import type { BiomeId } from '../types';
 import type { GameState } from '../world/GameState';
 import { markBiomeVisited } from '../world/save';
@@ -73,6 +76,7 @@ export class SceneManager {
   private state: GameState;
   private renderer: WebGLRenderer;
   private combat: CombatSystem | null = null;
+  private editor: EditorSystem | null = null;
 
   constructor(world: World, state: GameState, renderer: WebGLRenderer) {
     this.world = world;
@@ -85,15 +89,30 @@ export class SceneManager {
     this.combat = combat;
   }
 
-  async setBiome(id: BiomeId): Promise<void> {
-    const seq = ++this.loadSeq;
-    this.state.biome = id;
+  bindEditor(editor: EditorSystem): void {
+    this.editor = editor;
+  }
 
-    let scene = this.cache.get(id);
+  /** 内置群系快捷入口 */
+  async setBiome(id: BiomeId): Promise<void> {
+    return this.setScene(id);
+  }
+
+  /** 加载场景：内置 BiomeId 或 custom_*（回退到 baseBiome 构建） */
+  async setScene(sceneId: string): Promise<void> {
+    const seq = ++this.loadSeq;
+    const baseHint = isBuiltinBiomeId(sceneId) ? sceneId : resolveBaseBiome(sceneId);
+    const doc = activateSceneDoc(sceneId, baseHint);
+    const base = doc.baseBiome;
+
+    this.state.sceneId = sceneId;
+    this.state.biome = base;
+
+    let scene = this.cache.get(base);
     if (!scene) {
-      scene = await LOADERS[id]();
+      scene = await LOADERS[base]();
       if (seq !== this.loadSeq) return;
-      this.cache.set(id, scene);
+      this.cache.set(base, scene);
     } else if (seq !== this.loadSeq) {
       return;
     }
@@ -105,9 +124,9 @@ export class SceneManager {
     this.world.resetPhysics();
     this.world.clearEntities();
 
-    this.world.heightAt = (x, z) => heightAt(id, x, z);
+    this.world.heightAt = (x, z) => heightAt(base, x, z);
     this.world.surfaceHeightAt = (x, z) =>
-      surfaceHeightAt(id, x, z, this.world.bridges);
+      surfaceHeightAt(base, x, z, this.world.bridges);
 
     this.current = scene;
     await Promise.resolve(
@@ -120,13 +139,15 @@ export class SceneManager {
     );
     if (seq !== this.loadSeq) return;
 
-    buildGatherNodes(this.world, id, group);
-    this.spawnPlayer(id);
-    this.state.camHeight = this.state.defaultCam[id] || 11;
+    buildGatherNodes(this.world, base, group);
+    this.spawnPlayer(base);
+    this.state.camHeight = this.state.defaultCam[base] || 11;
     this.combat?.reset(this.world, this.state);
-    if (markBiomeVisited(this.state, id)) {
-      this.state.pendingVisitToast = `到了${BIOMES[id].name}`;
+    if (isBuiltinBiomeId(sceneId) && markBiomeVisited(this.state, sceneId)) {
+      this.state.pendingVisitToast = `到了${BIOMES[sceneId].name}`;
     }
+
+    this.editor?.onSceneReady(this.world, this.state);
   }
 
   private unload(): void {

@@ -330,7 +330,7 @@ export class CombatSystem {
     time: number,
     keys: Record<string, boolean>,
   ): void {
-    if (keys.KeyJ && !this.prevKeys.KeyJ) this.startAttack(world, state);
+    if (!state.editorMode && keys.KeyJ && !this.prevKeys.KeyJ) this.startAttack(world, state);
     if (keys.KeyR && !this.prevKeys.KeyR) this.revive(world, state);
     this.prevKeys = { ...keys };
 

@@ -36,6 +36,7 @@ export function applySave(state: GameState, data: SaveData): void {
   state.maxHp = data.maxHp;
   state.pendingSpawn = { ...data.spawn };
   state.biome = 'village';
+  state.sceneId = 'village';
   state.hasSave = true;
   state.visitedBiomes =
     data.visitedBiomes && data.visitedBiomes.length > 0

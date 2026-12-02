@@ -14,6 +14,7 @@ import { BiomeFxSystem } from './systems/BiomeFxSystem';
 import { BirdSystem } from './systems/BirdSystem';
 import { CameraSystem } from './systems/CameraSystem';
 import { CombatSystem } from './systems/CombatSystem';
+import { EditorSystem } from './systems/EditorSystem';
 import { InteractSystem } from './systems/InteractSystem';
 import { IslandSystem } from './systems/IslandSystem';
 import { PlainsFxSystem } from './systems/PlainsFxSystem';
@@ -42,6 +43,7 @@ export class Game {
   private readonly animalSys = new AnimalSystem();
   private readonly birdSys = new BirdSystem();
   private readonly combatSys = new CombatSystem();
+  private readonly editorSys = new EditorSystem();
   private readonly villageSys = new VillageSystem();
   private readonly islandSys = new IslandSystem();
   private readonly interactSys = new InteractSystem();
@@ -69,8 +71,10 @@ export class Game {
 
     this.sceneManager = new SceneManager(this.world, this.state, this.rendererHost.renderer);
     this.sceneManager.bindCombat(this.combatSys);
+    this.sceneManager.bindEditor(this.editorSys);
     this.facade.bindSceneManager(this.sceneManager);
     this.facade.bindCombat(this.combatSys);
+    this.facade.bindEditor(this.editorSys);
     this.interactSys.bindCombat(this.combatSys);
     this.combatSys.bindLootToast((state, text) => this.interactSys.showToast(state, null, text));
     this.combatSys.bindRevive((world, state) => {
@@ -116,7 +120,7 @@ export class Game {
 
     this.state.loadingBiome = true;
     this.facade.emitHud();
-    void this.sceneManager.setBiome(this.state.biome).then(() => {
+    void this.sceneManager.setScene(this.state.sceneId).then(() => {
       if (!this.running) return;
       this.state.loadingBiome = false;
       this.portalSys.onBiomeReady();
@@ -129,6 +133,12 @@ export class Game {
       const dt = this.time.tick(now);
       const time = this.time.elapsed;
 
+      this.input.blockCameraDrag = this.state.editorMode;
+      this.editorSys.tool = this.state.editorTool;
+      this.editorSys.brushRadius = this.state.editorBrushRadius;
+      this.editorSys.brushStrength = this.state.editorBrushStrength;
+      this.editorSys.brushMode = this.state.editorBrushMode;
+
       this.playerSys.update(dt, this.world, this.state, this.input);
       this.combatSys.update(dt, this.world, this.state, time, this.input.keys);
       this.animalSys.update(dt, this.world, this.state, time);
@@ -139,6 +149,7 @@ export class Game {
       this.villageSys.update(dt, this.world, this.state, time);
       this.islandSys.update(dt, this.world, this.state, time);
       this.biomeFxSys.update(dt, this.world, this.state, time);
+      this.editorSys.update(dt, this.world, this.state, this.input);
       this.atmosphereSys.update(dt, this.world, this.state);
       this.cameraSys.update(dt, this.world, this.state, this.input);
       this.rendererHost!.render(this.world, this.state.biome);

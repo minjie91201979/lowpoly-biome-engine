@@ -161,6 +161,28 @@ html, body, #root {
   opacity: .45;
   cursor: wait;
 }
+.chip--danger {
+  border-color: rgba(255, 120, 100, .35);
+  color: #ffb4a8;
+}
+.chip--danger:hover {
+  background: rgba(140, 50, 40, .55);
+  color: #fff;
+}
+.panel-text,
+.panel-select {
+  width: 100%;
+  margin: 4px 0 6px;
+  padding: 8px 10px;
+  border-radius: 8px;
+  border: 1px solid rgba(110, 175, 255, .28);
+  background: rgba(20, 40, 70, .65);
+  color: #e8f2ff;
+  font-size: 12px;
+}
+.panel-select {
+  cursor: pointer;
+}
 .loading-hint {
   margin-top: 8px;
   font-size: 11px;

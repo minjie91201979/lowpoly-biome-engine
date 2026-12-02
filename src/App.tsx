@@ -8,6 +8,7 @@ import { Panel } from './ui/Panel';
 import './ui/styles.css';
 
 const EMPTY: HudSnapshot = {
+  sceneId: 'village',
   biomeId: 'village',
   biomeName: '新手村',
   hp: 100,
@@ -40,6 +41,12 @@ const EMPTY: HudSnapshot = {
   potions: 0,
   channelProgress: null,
   skyMode: 'textured',
+  editorMode: false,
+  editorTool: 'height',
+  editorBrushRadius: 12,
+  editorBrushStrength: 0.55,
+  editorBrushMode: 'raise',
+  customScenes: [],
 };
 
 export default function App() {

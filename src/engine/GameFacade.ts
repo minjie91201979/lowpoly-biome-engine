@@ -2,10 +2,20 @@ import { BIOMES } from './config/biomes';
 import { COMBAT } from './config/combat';
 import { getWeaponDef } from './config/progression';
 import { questHudLine } from './config/quests';
+import type { EditorTool, HeightBrushMode } from './editor/scene-document';
+import {
+  createCustomScene,
+  deleteCustomScene,
+  exportActiveDocJson,
+  importSceneDocJson,
+  listCustomSceneDocs,
+  resetActiveOverlays,
+} from './editor/store';
 import type { SceneManager } from './scene/SceneManager';
 import { respawnAnimals } from './scene/spawn/animals';
 import { respawnBirds } from './scene/spawn/birds';
 import type { CombatSystem } from './systems/CombatSystem';
+import type { EditorSystem } from './systems/EditorSystem';
 import type { InteractSystem } from './systems/InteractSystem';
 import type { PortalSystem } from './systems/PortalSystem';
 import type { BiomeId, HudListener, HudSnapshot } from './types';
@@ -13,15 +23,16 @@ import { summarizeItems } from './world/inventory';
 import type { GameState } from './world/GameState';
 import type { World } from './world/World';
 
-type BiomeSetter = (id: BiomeId) => void;
+type SceneLoader = (id: string) => void;
 
 /** UI ↔ Engine 唯一通道：命令写入 + HUD 只读订阅 */
 export class GameFacade {
   private listeners = new Set<HudListener>();
-  private setBiomeInternal: BiomeSetter | null = null;
+  private loadSceneInternal: SceneLoader | null = null;
   private combat: CombatSystem | null = null;
   private interact: InteractSystem | null = null;
   private portal: PortalSystem | null = null;
+  private editor: EditorSystem | null = null;
   private state: GameState;
   private world: World;
 
@@ -31,11 +42,11 @@ export class GameFacade {
   }
 
   bindSceneManager(sm: SceneManager): void {
-    this.setBiomeInternal = (id) => {
+    this.loadSceneInternal = (id) => {
       if (this.state.loadingBiome) return;
       this.state.loadingBiome = true;
       this.emitHud();
-      void sm.setBiome(id).then(() => {
+      void sm.setScene(id).then(() => {
         this.state.loadingBiome = false;
         this.portal?.onBiomeReady();
         this.emitHud();
@@ -55,8 +66,88 @@ export class GameFacade {
     this.portal = portal;
   }
 
+  bindEditor(editor: EditorSystem): void {
+    this.editor = editor;
+  }
+
   setBiome(id: BiomeId): void {
-    this.setBiomeInternal?.(id);
+    this.loadSceneInternal?.(id);
+  }
+
+  setScene(id: string): void {
+    this.loadSceneInternal?.(id);
+  }
+
+  setEditorMode(on: boolean): void {
+    this.state.editorMode = on;
+    if (this.editor) {
+      this.editor.tool = this.state.editorTool;
+      this.editor.brushRadius = this.state.editorBrushRadius;
+      this.editor.brushStrength = this.state.editorBrushStrength;
+      this.editor.brushMode = this.state.editorBrushMode;
+    }
+    this.emitHud();
+  }
+
+  setEditorTool(tool: EditorTool): void {
+    this.state.editorTool = tool;
+    if (this.editor) this.editor.tool = tool;
+    this.emitHud();
+  }
+
+  setEditorBrush(
+    partial: Partial<{
+      radius: number;
+      strength: number;
+      mode: HeightBrushMode;
+    }>,
+  ): void {
+    if (partial.radius !== undefined) {
+      this.state.editorBrushRadius = partial.radius;
+      if (this.editor) this.editor.brushRadius = partial.radius;
+    }
+    if (partial.strength !== undefined) {
+      this.state.editorBrushStrength = partial.strength;
+      if (this.editor) this.editor.brushStrength = partial.strength;
+    }
+    if (partial.mode !== undefined) {
+      this.state.editorBrushMode = partial.mode;
+      if (this.editor) this.editor.brushMode = partial.mode;
+    }
+    this.emitHud();
+  }
+
+  newRiverStroke(): void {
+    this.editor?.newRiverStroke();
+  }
+
+  createCustomScene(name: string, baseBiome: BiomeId): void {
+    const doc = createCustomScene(name, baseBiome);
+    this.setScene(doc.id);
+  }
+
+  deleteCustomScene(id: string): void {
+    if (!deleteCustomScene(id)) return;
+    if (this.state.sceneId === id) this.setBiome('plains');
+    else this.emitHud();
+  }
+
+  exportSceneDoc(): string | null {
+    return exportActiveDocJson();
+  }
+
+  importSceneDoc(text: string): boolean {
+    const doc = importSceneDocJson(text);
+    if (!doc) return false;
+    this.setScene(doc.id);
+    return true;
+  }
+
+  resetSceneOverlays(): void {
+    resetActiveOverlays();
+    this.editor?.queueTerrainRefresh();
+    this.editor?.syncTrees(this.world);
+    this.emitHud();
   }
 
   setParam<K extends keyof GameState>(key: K, value: GameState[K]): void {
@@ -104,9 +195,14 @@ export class GameFacade {
 
   private snapshot(): HudSnapshot {
     const weapon = getWeaponDef(this.state.weaponTier);
+    const docName =
+      listCustomSceneDocs().find((d) => d.id === this.state.sceneId)?.name ??
+      BIOMES[this.state.biome].name;
+    const isCustom = this.state.sceneId !== this.state.biome;
     return {
+      sceneId: this.state.sceneId,
       biomeId: this.state.biome,
-      biomeName: BIOMES[this.state.biome].name,
+      biomeName: isCustom ? docName : BIOMES[this.state.biome].name,
       hp: this.state.hp,
       maxHp: this.state.maxHp || COMBAT.playerHP,
       kills: this.state.kills,
@@ -137,6 +233,16 @@ export class GameFacade {
       potions: this.state.items.potion_hp ?? 0,
       channelProgress: this.interact?.channelProgress ?? null,
       skyMode: this.state.skyMode,
+      editorMode: this.state.editorMode,
+      editorTool: this.state.editorTool,
+      editorBrushRadius: this.state.editorBrushRadius,
+      editorBrushStrength: this.state.editorBrushStrength,
+      editorBrushMode: this.state.editorBrushMode,
+      customScenes: listCustomSceneDocs().map((d) => ({
+        id: d.id,
+        name: d.name,
+        baseBiome: d.baseBiome,
+      })),
     };
   }
 }
