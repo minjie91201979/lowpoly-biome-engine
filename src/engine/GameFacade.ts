@@ -71,6 +71,7 @@ export class GameFacade {
   }
 
   setBiome(id: BiomeId): void {
+    // 村/平原统一进无缝大陆（SceneManager 内处理 focus / 首次加载）
     this.loadSceneInternal?.(id);
   }
 
@@ -198,11 +199,16 @@ export class GameFacade {
     const docName =
       listCustomSceneDocs().find((d) => d.id === this.state.sceneId)?.name ??
       BIOMES[this.state.biome].name;
-    const isCustom = this.state.sceneId !== this.state.biome;
+    const isOverworld = this.state.sceneId === 'overworld';
+    const isCustom = this.state.sceneId !== this.state.biome && !isOverworld;
     return {
       sceneId: this.state.sceneId,
       biomeId: this.state.biome,
-      biomeName: isCustom ? docName : BIOMES[this.state.biome].name,
+      biomeName: isOverworld
+        ? BIOMES[this.state.biome].name
+        : isCustom
+          ? docName
+          : BIOMES[this.state.biome].name,
       hp: this.state.hp,
       maxHp: this.state.maxHp || COMBAT.playerHP,
       kills: this.state.kills,

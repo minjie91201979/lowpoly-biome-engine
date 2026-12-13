@@ -1,5 +1,6 @@
 import type { Object3D } from 'three';
 import { smoothstep } from '../core/math';
+import { heightAt } from '../scene/terrain/height';
 import type { GameState } from '../world/GameState';
 import type { World } from '../world/World';
 
@@ -7,7 +8,9 @@ export class PlainsFxSystem {
   readonly name = 'PlainsFxSystem';
 
   update(dt: number, world: World, state: GameState, time: number): void {
-    if (state.biome !== 'plains') return;
+    if (state.biome !== 'plains' && !(state.mapMode === 'overworld' && world.plainsLod === 'full')) {
+      return;
+    }
     world.frameCount++;
 
     for (const m of world.waterSurfaces) {
@@ -46,7 +49,10 @@ export class PlainsFxSystem {
       const q = b.mesh.position;
       q.x = b.cx + Math.cos(b.angle) * b.radius;
       q.z = b.cz + Math.sin(b.angle) * b.radius;
-      q.y = world.heightAt(q.x, q.z) + b.height + Math.sin(time * 2 + b.phase) * 0.5;
+      // 蝴蝶挂在平原局部组下，高度用平原局部采样
+      const hy =
+        state.mapMode === 'overworld' ? heightAt('plains', q.x, q.z) : world.heightAt(q.x, q.z);
+      q.y = hy + b.height + Math.sin(time * 2 + b.phase) * 0.5;
       b.mesh.rotation.y = -b.angle + Math.PI / 2;
       const flap = Math.sin(time * 18 + b.phase) * 0.9;
       for (const w of b.wings) w.pivot.rotation.z = w.side * flap;

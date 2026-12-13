@@ -1,6 +1,5 @@
 import type { Object3D, Vector3 } from 'three';
 import { PHYS } from '../config/physics';
-import { WORLD_LIMIT } from '../config/world';
 import { clamp } from '../core/math';
 import { isOnIce } from '../scene/terrain/height';
 import type { Platform } from '../types';
@@ -61,8 +60,8 @@ export function pushOutStatic(world: World, pos: Vector3, radius: number, self?:
     }
     if (!moved) break;
   }
-  pos.x = clamp(pos.x, -WORLD_LIMIT, WORLD_LIMIT);
-  pos.z = clamp(pos.z, -WORLD_LIMIT, WORLD_LIMIT);
+  pos.x = clamp(pos.x, world.bounds.minX, world.bounds.maxX);
+  pos.z = clamp(pos.z, world.bounds.minZ, world.bounds.maxZ);
 }
 
 export function moveWithCollision(
@@ -77,8 +76,8 @@ export function moveWithCollision(
   const ox = pos.x;
   const oz = pos.z;
   const h0 = world.surfaceHeightAt(ox, oz);
-  let nx = clamp(ox + dx, -WORLD_LIMIT, WORLD_LIMIT);
-  let nz = clamp(oz + dz, -WORLD_LIMIT, WORLD_LIMIT);
+  let nx = clamp(ox + dx, world.bounds.minX, world.bounds.maxX);
+  let nz = clamp(oz + dz, world.bounds.minZ, world.bounds.maxZ);
   const dist = Math.sqrt(dx * dx + dz * dz);
 
   const onPlatform = self === world.player && world.jump.support !== null;
@@ -95,14 +94,16 @@ export function moveWithCollision(
   const icePass =
     !!opts?.icePass && (isOnIce(ox, oz, 3) || isOnIce(nx, nz, 3));
   let slopeLimit: number = icePass ? PHYS.maxSlope * 5 : PHYS.maxSlope;
+  // 无缝大陆过渡带放宽爬坡，避免高度混合处被顶回
+  if (world.overworldActive) slopeLimit = Math.max(slopeLimit, PHYS.maxSlope * 3.5);
   if (airPass) slopeLimit = 1e6;
 
   if (dist > 1e-5 && Math.abs(world.surfaceHeightAt(nx, nz) - refH) / dist > slopeLimit) {
-    const tx = clamp(ox + dx, -WORLD_LIMIT, WORLD_LIMIT);
+    const tx = clamp(ox + dx, world.bounds.minX, world.bounds.maxX);
     if (Math.abs(world.surfaceHeightAt(tx, oz) - refH) <= slopeLimit * Math.abs(dx)) nx = tx;
     else nx = ox;
     const hx = world.surfaceHeightAt(nx, oz);
-    const tz = clamp(oz + dz, -WORLD_LIMIT, WORLD_LIMIT);
+    const tz = clamp(oz + dz, world.bounds.minZ, world.bounds.maxZ);
     if (Math.abs(world.surfaceHeightAt(nx, tz) - hx) <= slopeLimit * Math.abs(dz)) nz = tz;
     else nz = oz;
   }

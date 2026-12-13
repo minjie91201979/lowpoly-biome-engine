@@ -441,8 +441,8 @@ export class InteractSystem {
     this.tickTalk(dt, world, state);
     this.tickChannel(dt, world, state);
 
+    // 场景名改由居中 SceneTitleBanner 展示，不再挤对话 toast
     if (state.pendingVisitToast) {
-      this.showToast(state, null, state.pendingVisitToast);
       state.pendingVisitToast = null;
     }
 

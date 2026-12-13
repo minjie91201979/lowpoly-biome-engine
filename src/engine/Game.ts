@@ -19,7 +19,9 @@ import { InteractSystem } from './systems/InteractSystem';
 import { IslandSystem } from './systems/IslandSystem';
 import { PlainsFxSystem } from './systems/PlainsFxSystem';
 import { PlayerSystem } from './systems/PlayerSystem';
+import { BoatTravelSystem } from './systems/BoatTravelSystem';
 import { PortalSystem } from './systems/PortalSystem';
+import { StreamingSystem } from './systems/StreamingSystem';
 import { VillageSystem } from './systems/VillageSystem';
 import { createGameState } from './world/GameState';
 import { tryLoadIntoState } from './world/save';
@@ -48,6 +50,8 @@ export class Game {
   private readonly islandSys = new IslandSystem();
   private readonly interactSys = new InteractSystem();
   private readonly portalSys = new PortalSystem();
+  private readonly streamingSys = new StreamingSystem();
+  private readonly boatSys = new BoatTravelSystem();
 
   private raf = 0;
   private running = false;
@@ -72,6 +76,7 @@ export class Game {
     this.sceneManager = new SceneManager(this.world, this.state, this.rendererHost.renderer);
     this.sceneManager.bindCombat(this.combatSys);
     this.sceneManager.bindEditor(this.editorSys);
+    this.sceneManager.bindStreaming(this.streamingSys);
     this.facade.bindSceneManager(this.sceneManager);
     this.facade.bindCombat(this.combatSys);
     this.facade.bindEditor(this.editorSys);
@@ -112,6 +117,8 @@ export class Game {
     this.facade.bindInteract(this.interactSys);
     this.portalSys.bindFacade(this.facade);
     this.facade.bindPortal(this.portalSys);
+    this.boatSys.bindFacade(this.facade);
+    this.boatSys.bindInteract(this.interactSys);
 
     this.input.bind(canvas);
     addEventListener('resize', this.onResize);
@@ -145,7 +152,9 @@ export class Game {
       this.birdSys.update(dt, this.world, this.state, time);
       this.plainsFxSys.update(dt, this.world, this.state, time);
       this.interactSys.update(dt, this.world, this.state, this.input);
+      this.boatSys.update(dt, this.world, this.state, this.input);
       this.portalSys.update(dt, this.world, this.state);
+      this.streamingSys.update(dt, this.world, this.state);
       this.villageSys.update(dt, this.world, this.state, time);
       this.islandSys.update(dt, this.world, this.state, time);
       this.biomeFxSys.update(dt, this.world, this.state, time);

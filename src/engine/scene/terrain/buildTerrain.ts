@@ -14,24 +14,30 @@ import { groundColor } from './groundColor';
 import { makeDetailTexture } from './detailTexture';
 import { heightAt } from './height';
 
+function terrainSegments(biome: BiomeId, shell: boolean): number {
+  if (shell) return 48;
+  return biome === 'plains'
+    ? 192
+    : biome === 'mountain'
+      ? 176
+      : biome === 'canyon'
+        ? 144
+        : biome === 'rainforest' || biome === 'volcano'
+          ? 160
+          : biome === 'island'
+            ? 168
+            : 96;
+}
+
 export function buildTerrainMesh(
   biome: BiomeId,
   group: Group,
   renderer: WebGLRenderer,
+  opts?: { shell?: boolean; name?: string },
 ): void {
   const b = BIOMES[biome];
-  const seg =
-    biome === 'plains'
-      ? 192
-      : biome === 'mountain'
-        ? 176
-        : biome === 'canyon'
-          ? 144
-          : biome === 'rainforest' || biome === 'volcano'
-            ? 160
-            : biome === 'island'
-              ? 168
-              : 96;
+  const shell = opts?.shell === true;
+  const seg = terrainSegments(biome, shell);
   const geo = new PlaneGeometry(WORLD_SIZE, WORLD_SIZE, seg, seg);
   geo.rotateX(-Math.PI / 2);
   const pos = geo.attributes.position;
@@ -73,7 +79,7 @@ export function buildTerrainMesh(
     roughness: 1,
   });
   const mesh = new Mesh(geo, mat);
-  mesh.name = 'terrainMesh';
+  mesh.name = opts?.name ?? (shell ? 'terrainShell' : 'terrainMesh');
   mesh.receiveShadow = true;
   group.add(mesh);
 }

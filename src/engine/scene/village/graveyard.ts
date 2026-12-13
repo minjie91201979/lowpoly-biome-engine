@@ -184,24 +184,27 @@ function buildChurchWoods(world: World, group: Group): void {
   const cz = VILLAGE_CHURCH_WOODS.z;
   const leafCols = [0x2f7a38, 0x3a8c42, 0x276832, 0x458a3c];
 
-  for (let i = 0; i < 28; i++) {
+  /** 村南码头通道两侧少种树 */
+  const blocksDock = (x: number, z: number): boolean =>
+    Math.abs(x) < 16 && z < -94;
+
+  for (let i = 0; i < 22; i++) {
     const a = rand(0, Math.PI * 2);
     const r = Math.sqrt(Math.random()) * (VILLAGE_CHURCH_WOODS.r - 1.2);
     const x = cx + Math.cos(a) * r;
     const z = cz + Math.sin(a) * r * 0.85 - 1.5;
-    if (z > -88) continue;
+    if (z > -88 || blocksDock(x, z)) continue;
     plantTree(woods, world, x, z, rand(0.85, 1.55), leafCols[i % leafCols.length]!);
   }
 
+  // 岸边只留两侧远一点的点缀，去掉正对码头口的几棵
   for (const extra of [
     [-18, -90],
     [17, -91],
-    [-12, -102],
-    [11, -103],
-    [0, -108],
     [-22, -98],
     [21, -97],
   ] as const) {
+    if (blocksDock(extra[0], extra[1])) continue;
     plantTree(woods, world, extra[0], extra[1], rand(1.05, 1.65), 0x2d6e34);
   }
 }

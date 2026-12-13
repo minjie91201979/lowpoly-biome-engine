@@ -17,7 +17,7 @@ export class PlayerSystem {
   update(dt: number, world: World, state: GameState, input: Input): void {
     const player = world.player;
     if (!player) return;
-    if (state.hp <= 0) {
+    if (state.hp <= 0 || state.cutsceneLock) {
       this.prevKeys = { ...input.keys };
       return;
     }

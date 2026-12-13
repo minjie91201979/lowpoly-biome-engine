@@ -64,8 +64,9 @@ export class AtmosphereSystem {
       if (night > 0.01) {
         (fog as { color: Color }).color.lerp(this.moonGround, night * 0.4);
       }
-      (fog as { density: number }).density =
-        state.biome === 'rainforest' ? state.fog * 0.45 : state.fog;
+      // 无缝大陆拉远视距后，雾略淡，避免刚加载的远景块被雾吃掉
+      const fogMul = state.biome === 'rainforest' ? 0.45 : world.overworldActive ? 0.52 : 1;
+      (fog as { density: number }).density = state.fog * fogMul;
     }
 
     const isRF = state.biome === 'rainforest';

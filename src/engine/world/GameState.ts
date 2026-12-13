@@ -61,12 +61,17 @@ export interface GameState {
   pendingVisitToast: string | null;
   /** 天空装饰：贴图 / 程序化（旧） */
   skyMode: SkyDecorMode;
+  /** single=传统单群系；overworld=村+平原无缝 */
+  mapMode: 'single' | 'overworld';
+  /** 过场锁（开船驶离/靠岸期间禁止操作） */
+  cutsceneLock: boolean;
 }
 
 export function createGameState(): GameState {
   return {
-    sceneId: 'village',
+    sceneId: 'overworld',
     biome: 'village',
+    mapMode: 'overworld',
     editorMode: false,
     editorTool: 'height',
     editorBrushRadius: 12,
@@ -103,5 +108,6 @@ export function createGameState(): GameState {
     visitedBiomes: ['village'],
     pendingVisitToast: null,
     skyMode: SKY_FX.defaultMode,
+    cutsceneLock: false,
   };
 }

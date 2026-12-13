@@ -5,6 +5,7 @@ import { CanvasHost } from './ui/CanvasHost';
 import { Hud } from './ui/Hud';
 import { InteractHud } from './ui/InteractHud';
 import { Panel } from './ui/Panel';
+import { SceneTitleBanner } from './ui/SceneTitleBanner';
 import './ui/styles.css';
 
 const EMPTY: HudSnapshot = {
@@ -61,6 +62,11 @@ export default function App() {
       <Panel facade={game.facade} snap={snap} />
       <Hud snap={snap} />
       <InteractHud snap={snap} facade={game.facade} />
+      <SceneTitleBanner
+        biomeId={snap.biomeId}
+        biomeName={snap.biomeName}
+        loading={snap.loadingBiome}
+      />
       <div
         className="flash"
         style={{ opacity: snap.flashLevel, background: snap.flashColor }}

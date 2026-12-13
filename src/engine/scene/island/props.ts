@@ -8,12 +8,14 @@ import {
   MeshStandardMaterial,
   type Object3D,
 } from 'three';
+import { BOAT_VOYAGE } from '../../config/boat-voyage';
 import {
   ISLAND_CAMP,
   ISLAND_CHEST,
   ISLAND_COLORS,
   ISLAND_DOCK,
   ISLAND_FLAG,
+  ISLAND_SEA_Y,
   ISLAND_SHIP,
 } from '../../config/island';
 import type { World } from '../../world/World';
@@ -84,6 +86,40 @@ export function buildIslandProps(world: World, group: Group, _dummy: Object3D): 
   dock.position.set(ISLAND_DOCK.x, world.surfaceHeightAt(ISLAND_DOCK.x, ISLAND_DOCK.z), ISLAND_DOCK.z);
   dock.rotation.y = ISLAND_DOCK.yaw;
   group.add(dock);
+
+  // —— 返程出航船（码头泊位，可登船回村）——
+  const returnShip = new Group();
+  returnShip.name = 'islandReturnShip';
+  {
+    const hull2 = new Mesh(new BoxGeometry(22, 4.2, 7.2), wood);
+    hull2.position.y = 1.6;
+    returnShip.add(hull2);
+    const bow2 = new Mesh(new BoxGeometry(4.5, 3.6, 6.2), wood);
+    bow2.position.set(12.2, 1.5, 0);
+    returnShip.add(bow2);
+    const deck2 = new Mesh(new BoxGeometry(20, 0.4, 6.6), woodDark);
+    deck2.position.set(0, 3.5, 0);
+    returnShip.add(deck2);
+    const cabin2 = new Mesh(new BoxGeometry(5.5, 2.8, 5.2), wood);
+    cabin2.position.set(-5.5, 4.8, 0);
+    returnShip.add(cabin2);
+    const mast2 = new Mesh(new CylinderGeometry(0.28, 0.34, 16, 6), woodDark);
+    mast2.position.set(2, 11, 0);
+    returnShip.add(mast2);
+    const boom2 = new Mesh(new CylinderGeometry(0.14, 0.14, 10, 5), woodDark);
+    boom2.rotation.z = Math.PI / 2;
+    boom2.position.set(2, 9.2, 0);
+    returnShip.add(boom2);
+    const sail2 = new Mesh(new BoxGeometry(0.14, 9, 6.5), sail);
+    sail2.position.set(2, 9.5, 0);
+    returnShip.add(sail2);
+  }
+  const berth = BOAT_VOYAGE.islandBerth;
+  returnShip.position.set(berth.x, ISLAND_SEA_Y - 0.35, berth.z);
+  returnShip.rotation.y = berth.yaw;
+  group.add(returnShip);
+  world.addCollider(berth.x, berth.z, 8.5, ISLAND_SEA_Y + 3.2);
+  world.addPlatform(berth.x, berth.z, 6.2, BOAT_VOYAGE.deckWorldYIsland);
 
   // —— 海盗营地 ——
   const camp = new Group();

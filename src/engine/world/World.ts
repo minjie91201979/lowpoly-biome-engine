@@ -114,6 +114,10 @@ export class World {
   graves: GraveRuntime[] = [];
   portals: PortalFxRuntime[] = [];
   gatherNodes: GatherNodeRuntime[] = [];
+  /** 无缝大陆：物理边界（缺省用 WORLD_LIMIT） */
+  bounds = { minX: -190, maxX: 190, minZ: -190, maxZ: 190 };
+  overworldActive = false;
+  plainsLod: 'unloaded' | 'shell' | 'full' = 'unloaded';
   islandFx: IslandFxState = {
     waves: [],
     marine: [],
@@ -171,6 +175,7 @@ export class World {
     this.graves = [];
     this.portals = [];
     this.gatherNodes = [];
+    this.plainsLod = 'unloaded';
     this.islandFx = {
       waves: [],
       marine: [],

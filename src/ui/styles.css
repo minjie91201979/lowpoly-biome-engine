@@ -452,3 +452,97 @@ input[type=range] {
   backdrop-filter: blur(8px);
   box-shadow: 0 10px 28px rgba(0, 0, 0, .35);
 }
+
+/* 进入场景：居中标题 + 左右花边，5 秒淡出 */
+.scene-title {
+  position: fixed;
+  left: 50%;
+  top: 42%;
+  transform: translate(-50%, -50%);
+  z-index: 45;
+  display: flex;
+  align-items: center;
+  gap: 18px;
+  pointer-events: none;
+  animation: scene-title-life 5s ease both;
+}
+.scene-title__name {
+  font-family: "STXingkai", "华文行楷", "KaiTi", "楷体", "Songti SC", serif;
+  font-size: clamp(28px, 4.2vw, 42px);
+  font-weight: 600;
+  letter-spacing: 0.28em;
+  color: #fff8e8;
+  text-shadow:
+    0 0 18px rgba(212, 168, 90, 0.45),
+    0 2px 0 rgba(60, 36, 12, 0.55),
+    0 8px 24px rgba(0, 0, 0, 0.45);
+  white-space: nowrap;
+  padding: 0 4px 0 0.28em;
+}
+.scene-title__flourish {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  color: #d4a85a;
+}
+.scene-title__flourish--right {
+  flex-direction: row;
+}
+.scene-title__line {
+  display: block;
+  width: 52px;
+  height: 2px;
+  border-radius: 2px;
+  background: linear-gradient(90deg, transparent, #e8c888 20%, #d4a85a 70%, #f0d8a8);
+  box-shadow: 0 0 8px rgba(212, 168, 90, 0.35);
+}
+.scene-title__flourish--right .scene-title__line {
+  background: linear-gradient(90deg, #f0d8a8, #d4a85a 30%, #e8c888 80%, transparent);
+}
+.scene-title__line--short {
+  width: 22px;
+  opacity: 0.85;
+}
+.scene-title__gem {
+  display: block;
+  width: 10px;
+  height: 10px;
+  transform: rotate(45deg);
+  background: linear-gradient(135deg, #fff2c8, #c9923e 55%, #8a5a22);
+  box-shadow:
+    0 0 0 1px rgba(255, 236, 190, 0.35),
+    0 0 12px rgba(212, 168, 90, 0.55);
+  border-radius: 1px;
+}
+@keyframes scene-title-life {
+  0% {
+    opacity: 0;
+    transform: translate(-50%, calc(-50% + 12px)) scale(0.96);
+  }
+  10% {
+    opacity: 1;
+    transform: translate(-50%, -50%) scale(1);
+  }
+  78% {
+    opacity: 1;
+    transform: translate(-50%, -50%) scale(1);
+  }
+  100% {
+    opacity: 0;
+    transform: translate(-50%, calc(-50% - 10px)) scale(0.98);
+  }
+}
+@media (max-width: 640px) {
+  .scene-title {
+    gap: 10px;
+  }
+  .scene-title__line {
+    width: 28px;
+  }
+  .scene-title__line--short {
+    width: 12px;
+  }
+  .scene-title__name {
+    letter-spacing: 0.18em;
+  }
+}

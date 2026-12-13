@@ -64,12 +64,17 @@ function blocked(biome: BiomeId, world: World, x: number, z: number, pad: number
     );
   }
   if (biome === 'village') {
-    return (
+    if (
       isOnVillagePath(x, z, pad) ||
       villageBuildingDist(x, z) < 10 + pad ||
       inFarmRegion(x, z, pad) ||
       inStableRegion(x, z, pad)
-    );
+    ) {
+      return true;
+    }
+    // 无缝北向走廊不种树，避免堵路
+    if (world.overworldActive && z > 112 && Math.abs(x) < 18) return true;
+    return false;
   }
   if (biome === 'island') return isInIslandOcean(x, z, pad);
   return false;

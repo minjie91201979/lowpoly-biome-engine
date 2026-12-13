@@ -41,6 +41,7 @@ import { buildFarm } from './farm';
 import { makeSmokePuff } from './fx';
 import { buildChurchGraveyard } from './graveyard';
 import { buildVillageNPCs } from './npcs';
+import { overworldConnectorPath } from '../overworld/roads';
 import { buildVillagePathSegment, distAlongPaths, villageRoadSpans } from './paths';
 import { buildStable } from './stable';
 
@@ -190,6 +191,10 @@ function buildRoadsideFences(world: World, group: Group, dummy: Object3D): void 
   const flowerPts: Array<[number, number, number, number]> = [];
 
   VILLAGE_PATHS.forEach((P, pi) => {
+    // 无缝：北向出路两侧不建路旁栅栏，避免观感/通行被夹住
+    if (world.overworldActive && P[0] === 0 && P[2] === 0 && Math.min(P[1], P[3]) >= 100) {
+      return;
+    }
     const dx = P[2] - P[0];
     const dz = P[3] - P[1];
     const len = Math.hypot(dx, dz) || 1;
@@ -357,16 +362,30 @@ function buildPerimeterFence(world: World, group: Group, dummy: Object3D): void 
       const et = ei / n;
       const px = E[0] + ex * et;
       const pz = E[1] + ez * et;
-      // 北门缺口
+      // 无缝大陆：北侧整段不建栅栏，避免挡住通往平原的地形
+      if (world.overworldActive && E[1] === BOUNDS.z1 && E[3] === BOUNDS.z1) continue;
+      // 北门缺口（单场景模式）
       if (E[1] === BOUNDS.z1 && E[3] === BOUNDS.z1 && Math.abs(px) < 9) continue;
-      // 东侧通往平原的出口缺口（对齐原大门 z≈8）
-      if (Math.abs(E[0] - BOUNDS.x1) < 0.01 && Math.abs(E[2] - BOUNDS.x1) < 0.01 && Math.abs(pz - 8) < 7.5) {
+      // 南侧通往码头的出口缺口（加宽）
+      if (E[1] === BOUNDS.z0 && E[3] === BOUNDS.z0 && Math.abs(px) < (world.overworldActive ? 16 : 9)) {
+        continue;
+      }
+      // 东侧通往平原的出口缺口（对齐原大门 z≈8，无缝时加宽）
+      if (
+        Math.abs(E[0] - BOUNDS.x1) < 0.01 &&
+        Math.abs(E[2] - BOUNDS.x1) < 0.01 &&
+        Math.abs(pz - 8) < (world.overworldActive ? 14 : 7.5)
+      ) {
         continue;
       }
       fencePosts.push([px, pz]);
     }
   };
   const pushCorner = (C: [number, number, number, number]): void => {
+    // 无缝时跳过东北/西北角（接北开口）
+    if (world.overworldActive && (C[1] === BOUNDS.z1 - BOUNDS.r || Math.abs(C[1] - (BOUNDS.z1 - BOUNDS.r)) < 0.1)) {
+      return;
+    }
     const n = Math.max(2, Math.round(((C[3] - C[2]) * BOUNDS.r) / step));
     for (let ci = 0; ci < n; ci++) {
       const ca = C[2] + ((C[3] - C[2]) * ci) / n;
@@ -574,6 +593,11 @@ export function buildVillage(world: World, group: Group, dummy: Object3D): void 
 
   for (const P of VILLAGE_PATHS) {
     buildVillagePathSegment(world, group, P[0], P[1], P[2], P[3], 0);
+  }
+  // 无缝：村北口贴地接到平原路南端
+  if (world.overworldActive) {
+    const C = overworldConnectorPath();
+    buildVillagePathSegment(world, group, C[0], C[1], C[2], C[3], 0);
   }
   buildRoadsideFences(world, group, dummy);
   buildPerimeterFence(world, group, dummy);

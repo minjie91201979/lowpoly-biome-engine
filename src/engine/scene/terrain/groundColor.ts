@@ -7,6 +7,7 @@ import { clamp, fbm, smoothstep } from '../../core/math';
 import { closestRiverDist } from '../../editor/river-ops';
 import { getActiveSceneDoc } from '../../editor/store';
 import type { BiomeConfig, BiomeId } from '../../types';
+import { roadX } from '../plains/query';
 import { villagePathDist } from '../village/query';
 import { islandArchipelagoHeight, rfRiverX, volcanoLavaHalf, volcanoLavaX } from './height';
 
@@ -34,6 +35,13 @@ export function groundColor(
         c.lerp(new Color(0xb08a5c), clamp(Math.sin(w * Math.PI) * 1.15, 0, 0.92));
         c.lerp(new Color(0x7fa089), (1 - smoothstep(LK.r * 0.55, LK.r * 0.8, dd2)) * 0.4);
       }
+    }
+    // 土路烤进地形色
+    {
+      const rd = Math.abs(x - roadX(z));
+      const roadMask = 1 - smoothstep(4.2, 7.5, rd);
+      c.lerp(new Color(0xc0a276), roadMask * 0.88);
+      c.lerp(new Color(0x9c8058), roadMask * 0.4);
     }
     c.lerp(new Color(0x86998c), smoothstep(145, 205, z) * 0.8);
   } else if (biome === 'mountain') {
