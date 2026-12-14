@@ -1,6 +1,8 @@
 /** 新手村运行时实体（挂 World） */
 import type { Group, Material, Mesh, MeshStandardMaterial, Object3D, Sprite } from 'three';
 import type { FarmCrop } from '../../config/village';
+import type { QuestMarker } from '../../config/quests';
+import type { WeaponClass } from '../../config/skills';
 
 export type VillageAssemblyPhase = 'idle' | 'gather' | 'speech' | 'dismiss';
 
@@ -102,6 +104,14 @@ export interface VillagerRuntime {
   isKeeper?: boolean;
   isSmith?: boolean;
   isShop?: boolean;
+  /** 职业师身份（对应任务系统 NpcRole） */
+  masterRole?: 'master_warrior' | 'master_mage' | 'master_ranger';
+  /** 职业师所授职业 */
+  masterClass?: WeaponClass;
+  /** 头顶任务标记：可接（!） / 可交付（?） */
+  questMarker?: Sprite;
+  /** 标记当前形态，避免每帧换贴图 */
+  questMarkerState?: QuestMarker;
   homeX?: number;
   homeZ?: number;
   target: { x: number; z: number };

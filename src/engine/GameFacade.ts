@@ -1,7 +1,29 @@
 import { BIOMES } from './config/biomes';
 import { COMBAT } from './config/combat';
 import { getWeaponDef } from './config/progression';
-import { questHudLine } from './config/quests';
+import { getQuestDef, questHudLine } from './config/quests';
+import { expToNext } from './config/levels';
+import {
+  computeGearBonuses,
+  summarizeBonuses,
+  weaponClassOf,
+} from './config/gear';
+import {
+  ACTION_BAR_SLOTS,
+  CLASS_META,
+  MAX_SKILL_LEVEL,
+  SKILL_BY_ID,
+  skillCooldown,
+  skillIcon,
+  skillManaCost,
+  skillsOf,
+  type SkillDef,
+  type WeaponClass,
+} from './config/skills';
+import { SHOP } from './config/shop';
+import { ITEMS, type ItemId } from './config/items';
+import { summarizeGear } from './config/gear';
+import { consumeItem, equipGear, unequipGear } from './world/inventory';
 import type { EditorTool, HeightBrushMode } from './editor/scene-document';
 import {
   createCustomScene,
@@ -158,6 +180,130 @@ export class GameFacade {
     this.emitHud();
   }
 
+  toggleBackpack(): void {
+    this.state.backpackOpen = !this.state.backpackOpen;
+    this.emitHud();
+  }
+
+  equipGearById(gearId: string): void {
+    if (equipGear(this.state, gearId)) this.emitHud();
+  }
+
+  unequipGearById(gearId: string): void {
+    if (unequipGear(this.state, gearId)) this.emitHud();
+  }
+
+  usePotion(kind: 'hp' | 'mp' = 'hp'): void {
+    const s = this.state;
+    if (s.hp <= 0) return;
+    if (kind === 'hp') {
+      if (s.hp >= s.maxHp || (s.items.potion_hp ?? 0) <= 0) return;
+      consumeItem(s, 'potion_hp', 1);
+      s.hp = Math.min(s.maxHp, s.hp + SHOP.potionHeal);
+    } else {
+      if (s.mana >= s.maxMana || (s.items.potion_mp ?? 0) <= 0) return;
+      consumeItem(s, 'potion_mp', 1);
+      s.mana = Math.min(s.maxMana, s.mana + SHOP.manaPotionHeal);
+    }
+    this.emitHud();
+  }
+
+  toggleSkills(): void {
+    this.state.skillsOpen = !this.state.skillsOpen;
+    if (this.state.skillsOpen) this.state.backpackOpen = false;
+    // 用 T 键打开时视为「自学」，不能学习新技能，只能升级与专配
+    if (this.state.skillsOpen) this.state.masterTeaching = null;
+    this.emitHud();
+  }
+
+  /** 在职业师处打开技能面板：允许学习/升级该职业技能 */
+  openMasterTeaching(cls: WeaponClass): void {
+    this.state.masterTeaching = cls;
+    this.state.skillsOpen = true;
+    this.state.backpackOpen = false;
+    this.emitHud();
+  }
+
+  /** 关闭技能面板时清除授艺上下文 */
+  closeSkills(): void {
+    this.state.skillsOpen = false;
+    this.state.masterTeaching = null;
+    this.emitHud();
+  }
+
+  /**
+ * 学习/升级技能。
+ * 规则：
+ * - 首次学习（等级 0→1）必须在对应职业师处（state.masterTeaching 匹配），且玩家等级达标。
+ * - 升级（≥1→+1）同样需在职业师处，且等级达标。
+ * - 消耗 1 技能点。
+ */
+learnSkill(skillId: string): boolean {
+    const s = this.state;
+    const skill = SKILL_BY_ID[skillId];
+    if (!skill || s.skillPoints <= 0) return false;
+    // 必须在职业师处，且教授的正是当前技能所属职业
+    if (s.masterTeaching !== this.skillClassOf(skillId)) return false;
+    // 等级门槛
+    if (s.level < (skill.levelReq ?? 1)) return false;
+    const lv = s.skillLevels[skillId] ?? 0;
+    if (lv >= MAX_SKILL_LEVEL) return false;
+    // 首次学习需先通过对应试炼
+    if (lv === 0 && skill.trialReq && !s.completedQuests.includes(skill.trialReq)) return false;
+    s.skillLevels[skillId] = lv + 1;
+    s.skillPoints -= 1;
+    // 首次学会时自动放入动作条第一个空槽
+    if (lv === 0) {
+      const bar = s.skillBarByClass[this.currentClass()];
+      const slot = bar.indexOf('');
+      if (slot >= 0) bar[slot] = skillId;
+    }
+    this.emitHud();
+    return true;
+  }
+
+  /** 技能所属职业 */
+  private skillClassOf(skillId: string): WeaponClass | null {
+    for (const cls of ['warrior', 'mage', 'ranger'] as WeaponClass[]) {
+      if (skillsOf(cls).some((x) => x.id === skillId)) return cls;
+    }
+    return null;
+  }
+
+  /** 将技能专配到当前职业动作条的指定槽位 */
+  assignSkill(slot: number, skillId: string): void {
+    const s = this.state;
+    if (slot < 0 || slot >= ACTION_BAR_SLOTS) return;
+    const skill = SKILL_BY_ID[skillId];
+    const cls = this.currentClass();
+    // 只允许专配本职业技能，且必须已学习
+    if (!skill || !skillsOf(cls).some((x) => x.id === skill.id) || (s.skillLevels[skillId] ?? 0) <= 0)
+      return;
+    const bar = s.skillBarByClass[cls];
+    const prevSlot = bar.indexOf(skillId);
+    if (prevSlot >= 0 && prevSlot !== slot) bar[prevSlot] = '';
+    bar[slot] = skillId;
+    this.emitHud();
+  }
+
+  /** 清空动作条槽位 */
+  clearSkillSlot(slot: number): void {
+    const s = this.state;
+    if (slot < 0 || slot >= ACTION_BAR_SLOTS) return;
+    s.skillBarByClass[this.currentClass()][slot] = '';
+    this.emitHud();
+  }
+
+  /** UI 点击动作条施放技能（走战斗系统同一入口） */
+  castActionSlot(slot: number): void {
+    this.combat?.castSlot(this.state, slot);
+    this.emitHud();
+  }
+
+  private currentClass() {
+    return weaponClassOf(this.state.equipped);
+  }
+
   confirmInteract(): void {
     const c = this.state.interactConfirm;
     if (!c) return;
@@ -196,6 +342,32 @@ export class GameFacade {
 
   private snapshot(): HudSnapshot {
     const weapon = getWeaponDef(this.state.weaponTier);
+    const cls = weaponClassOf(this.state.equipped);
+    const cooldowns = this.combat?.getSkillCooldowns() ?? {};
+    const bonusSpeed = computeGearBonuses(this.state.equipped).attackSpeed;
+    const speedFactor = 1 + bonusSpeed + (this.combat?.buffAttackSpeed() ?? 0);
+    const levelOf = (id: string): number => this.state.skillLevels[id] ?? 0;
+    const toHud = (skill: SkillDef, key: string, keyLabel: string) => {
+      const lv = levelOf(skill.id);
+      return {
+        id: skill.id,
+        key,
+        keyLabel,
+        name: skill.name,
+        desc: skill.desc,
+        icon: skillIcon(skill),
+        cooldown: cooldowns[skill.id] ?? 0,
+        maxCooldown: skillCooldown(skill, Math.max(1, lv)) / speedFactor,
+        manaCost: skillManaCost(skill, Math.max(1, lv)),
+        level: lv,
+        learned: lv > 0,
+        levelReq: skill.levelReq ?? 1,
+        trialReq:
+          skill.trialReq && !this.state.completedQuests.includes(skill.trialReq)
+            ? (getQuestDef(skill.trialReq)?.title ?? skill.trialReq)
+            : '',
+      };
+    };
     const docName =
       listCustomSceneDocs().find((d) => d.id === this.state.sceneId)?.name ??
       BIOMES[this.state.biome].name;
@@ -211,6 +383,16 @@ export class GameFacade {
           : BIOMES[this.state.biome].name,
       hp: this.state.hp,
       maxHp: this.state.maxHp || COMBAT.playerHP,
+      level: this.state.level,
+      exp: this.state.exp,
+      expToNext: expToNext(this.state.level),
+      mana: this.state.mana,
+      maxMana: this.state.maxMana,
+      skillPoints: this.state.skillPoints,
+      skillLevels: { ...this.state.skillLevels },
+      skillBarConfig: [...this.state.skillBarByClass[cls]],
+      skillsOpen: this.state.skillsOpen,
+      masterTeaching: this.state.masterTeaching,
       kills: this.state.kills,
       gold: this.state.gold,
       monsterCount: this.world.monsterCount,
@@ -234,9 +416,45 @@ export class GameFacade {
       speechText: this.state.speechText,
       weaponTier: this.state.weaponTier,
       weaponName: weapon.name,
-      questLine: questHudLine(this.state.quest),
+      weaponClass: cls,
+      className: CLASS_META[cls].name,
+      basicName: CLASS_META[cls].basicName,
+      skillBar: skillsOf(cls).map((s) => toHud(s, '', '')),
+      actionBar: Array.from({ length: ACTION_BAR_SLOTS }, (_, i) => {
+        const id = this.state.skillBarByClass[cls][i];
+        const skill = id ? SKILL_BY_ID[id] : undefined;
+        return skill ? toHud(skill, `Digit${i + 1}`, `${i + 1}`) : null;
+      }),
+      backpackOpen: this.state.backpackOpen,
+      inventoryItems: (Object.entries(this.state.items) as Array<[ItemId, number]>)
+        .filter(([, n]) => n > 0)
+        .map(([id, n]) => ({ id, name: ITEMS[id]?.name ?? id, count: n })),
+      equippedGear: [...this.state.equipped],
+      gearSummary: summarizeGear(this.state.equipped),
+      bonusLine: summarizeBonuses(computeGearBonuses(this.state.equipped)),
+      bossHud: this.combat?.getBossHud() ?? null,
+      questLine: questHudLine(this.state.quests),
+      questList: this.state.quests
+        .map((q) => {
+          const def = getQuestDef(q.id);
+          if (!def) return null;
+          const n =
+            def.kind === 'gather' || def.kind === 'deliver'
+              ? (q.gained ?? q.progress)
+              : q.progress;
+          return {
+            id: def.id,
+            title: def.title,
+            desc: def.desc,
+            progress: Math.min(n, def.need),
+            need: def.need,
+            ready: q.status === 'ready_turnin',
+          };
+        })
+        .filter((x): x is NonNullable<typeof x> => x !== null),
       itemSummary: summarizeItems(this.state),
       potions: this.state.items.potion_hp ?? 0,
+      manaPotions: this.state.items.potion_mp ?? 0,
       channelProgress: this.interact?.channelProgress ?? null,
       skyMode: this.state.skyMode,
       editorMode: this.state.editorMode,

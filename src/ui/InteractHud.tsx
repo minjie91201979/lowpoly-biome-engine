@@ -54,7 +54,9 @@ export function InteractHud({ snap, facade }: Props) {
               </button>
             </div>
             <div className="interact-keys">
-              {choices && choices.length > 0 ? '1 / 2 选择 · Esc 取消' : 'F / Enter 确认 · Esc 取消'}
+              {choices && choices.length > 0
+                ? `1 - ${Math.min(4, choices.length)} 选择 · Esc 取消`
+                : 'F / Enter 确认 · Esc 取消'}
             </div>
           </div>
         </div>

@@ -1,4 +1,4 @@
-/** 村民 NPC：游走 + 摆臂摆腿；靠近时头顶浮动名牌 */
+/** 村民 NPC：游走 + 摆臂摆腿；靠近时头顶浮动名牌；有任务时头顶显示感叹号 */
 import {
   CanvasTexture,
   Group,
@@ -12,6 +12,8 @@ import {
 } from 'three';
 import { INTERACT, SHOP_NAME, SHOP_SPAWN, SMITH_NAME, SMITH_SPAWN } from '../../config/interact';
 import { linesForNpc } from '../../config/npc-dialogue';
+import { CLASS_MASTERS, type ClassMasterDef } from '../../config/class-masters';
+import type { NpcRole } from '../../config/quests';
 import {
   CHIEF_NAME,
   KEEPER_NAME,
@@ -22,7 +24,9 @@ import {
 } from '../../config/village';
 import { rand } from '../../core/math';
 import { moveWithCollision } from '../../systems/Physics';
+import { questMarkerForNpc } from '../../world/quest';
 import type { World } from '../../world/World';
+import type { GameState } from '../../world/GameState';
 import type { VillagerRuntime, VillagerStyle } from './types';
 import { inFarmPlot, inStableRegion, villageBuildingDist } from './query';
 import { VBBox, VBCone, VBCyl, VBIco, VBM } from './prims';
@@ -165,6 +169,135 @@ export function makeHorseKeeper(): Group {
   const g = makeVillager(2, 'basket');
   g.scale.setScalar(1.08);
   VBCyl(g, VBM(0xd9b45a), 1.02, 1.02, 0.1, 10, 0, 2.99, 0);
+  return g;
+}
+
+/**
+ * 头顶任务标记：黄色大「!」（可接任务）/ 绿色大「?」（可交付）。
+ * 用 Canvas 画出带描边的粗体符号，Sprite 始终朝向相机。
+ */
+function makeQuestMarkerTexture(kind: 'offer' | 'turnin'): CanvasTexture {
+  const canvas = document.createElement('canvas');
+  canvas.width = 256;
+  canvas.height = 256;
+  const ctx = canvas.getContext('2d');
+  if (!ctx) throw new Error('quest marker canvas');
+  ctx.clearRect(0, 0, 256, 256);
+
+  // 底板：发光圆角方块
+  const bg = kind === 'offer' ? '#ffd23f' : '#7dff9a';
+  const edge = kind === 'offer' ? '#7a4a00' : '#0d5c2a';
+  ctx.fillStyle = bg;
+  ctx.strokeStyle = edge;
+  ctx.lineWidth = 12;
+  ctx.beginPath();
+  ctx.roundRect(26, 18, 204, 204, 34);
+  ctx.fill();
+  ctx.stroke();
+
+  // 符号
+  ctx.fillStyle = edge;
+  ctx.font = 'bold 168px "Microsoft YaHei","PingFang SC","Noto Sans SC",sans-serif';
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.fillText(kind === 'offer' ? '!' : '?', 128, 132);
+
+  const tex = new CanvasTexture(canvas);
+  tex.colorSpace = SRGBColorSpace;
+  tex.needsUpdate = true;
+  return tex;
+}
+
+const MARKER_TEX: Record<'offer' | 'turnin', CanvasTexture> = {
+  offer: makeQuestMarkerTexture('offer'),
+  turnin: makeQuestMarkerTexture('turnin'),
+};
+
+/** 头顶任务标记 Sprite（大号，带上下浮动） */
+function makeQuestMarker(): Sprite {
+  const mat = new SpriteMaterial({
+    map: MARKER_TEX.offer,
+    transparent: true,
+    depthTest: false,
+    depthWrite: false,
+    toneMapped: false,
+  });
+  const sprite = new Sprite(mat);
+  sprite.scale.set(1.5, 1.5, 1);
+  sprite.visible = false;
+  sprite.renderOrder = 22;
+  return sprite;
+}
+
+/** 职业师模型：按职业配色与手持道具区分 */
+export function makeClassMaster(def: ClassMasterDef): Group {
+  const g = new Group();
+  const robeM = VBM(def.robe);
+  const trimM = VBM(def.trim);
+  const skinM = VBM(0xe0b080);
+  const woodM = VBM(0x6e4a2e);
+  const metalM = VBM(0xc9d2da);
+
+  const legs: Group[] = [];
+  for (const s of [-1, 1]) {
+    const hip = new Group();
+    hip.position.set(s * 0.22, 1.0, 0);
+    VBBox(hip, robeM, 0.34, 1.0, 0.36, 0, -0.5, 0);
+    g.add(hip);
+    legs.push(hip);
+  }
+  // 长袍
+  VBCone(g, robeM, 1.0, 1.75, 7, 0, 1.9, 0);
+  VBBox(g, robeM, 1.05, 0.85, 0.66, 0, 2.65, 0);
+  // 腰带 + 肩饰
+  VBBox(g, trimM, 1.1, 0.22, 0.7, 0, 1.75, 0);
+  VBBox(g, trimM, 1.18, 0.16, 0.74, 0, 2.98, 0);
+
+  const arms: Group[] = [];
+  for (const a2 of [-1, 1]) {
+    const sh = new Group();
+    sh.position.set(a2 * 0.66, 2.78, 0);
+    VBBox(sh, robeM, 0.28, 0.82, 0.32, 0, -0.38, 0);
+    VBBox(sh, skinM, 0.24, 0.2, 0.26, 0, -0.82, 0.02);
+    g.add(sh);
+    arms.push(sh);
+  }
+  VBBox(g, skinM, 0.78, 0.72, 0.7, 0, 3.4, 0);
+  VBBox(g, VBM(0x3a2a1e), 0.82, 0.24, 0.74, 0, 3.76, 0);
+
+  // 手持道具
+  if (def.prop === 'sword') {
+    VBBox(arms[1]!, metalM, 0.14, 1.9, 0.06, 0, -1.5, 0.1);
+    VBBox(arms[1]!, trimM, 0.42, 0.12, 0.12, 0, -0.95, 0.1);
+  } else if (def.prop === 'staff') {
+    VBCyl(arms[1]!, woodM, 0.07, 0.07, 3.0, 6, 0, -1.7, 0.12);
+    VBIco(arms[1]!, VBM(def.trim), 0.24, 0, -3.35, 0.12);
+  } else {
+    // 弓：竖向弧形近似
+    for (let i = 0; i < 5; i++) {
+      const t = i / 4;
+      const ang = (t - 0.5) * 1.5;
+      VBBox(
+        arms[1]!,
+        woodM,
+        0.09,
+        0.42,
+        0.09,
+        Math.sin(ang) * 0.34,
+        -1.35 + t * 1.4,
+        0.12,
+        0,
+        ang * 0.3,
+      );
+    }
+  }
+
+  g.scale.setScalar(1.05);
+  g.userData.legs = legs;
+  g.userData.arms = arms;
+  g.traverse((o) => {
+    if (o instanceof Mesh) o.castShadow = true;
+  });
   return g;
 }
 
@@ -325,16 +458,34 @@ function pushVillager(
     isKeeper?: boolean;
     isSmith?: boolean;
     isShop?: boolean;
+    masterRole?: VillagerRuntime['masterRole'];
+    masterClass?: VillagerRuntime['masterClass'];
     homeX?: number;
     homeZ?: number;
     speed: number;
     wait: number;
+    /** 固定站立（职业师不游走） */
+    stationary?: boolean;
+    /** 自定义台词 */
+    lines?: readonly string[];
   },
 ): void {
-  const labelBaseY = opts.isChief ? 4.6 : opts.isKeeper || opts.isSmith || opts.isShop ? 3.6 : 3.4;
+  const labelBaseY = opts.isChief
+    ? 4.6
+    : opts.masterRole
+      ? 4.5
+      : opts.isKeeper || opts.isSmith || opts.isShop
+        ? 3.6
+        : 3.4;
   const nameLabel = makeOverheadNameLabel(name);
   nameLabel.position.set(0, labelBaseY, 0);
   mesh.add(nameLabel);
+
+  // 任务标记：黄色「!」表示可接任务，绿色「?」表示可交付
+  const questMarker = makeQuestMarker();
+  questMarker.position.set(0, labelBaseY + 1.55, 0);
+  mesh.add(questMarker);
+
   group.add(mesh);
   const v: VillagerRuntime = {
     mesh,
@@ -345,6 +496,10 @@ function pushVillager(
     isKeeper: opts.isKeeper,
     isSmith: opts.isSmith,
     isShop: opts.isShop,
+    masterRole: opts.masterRole,
+    masterClass: opts.masterClass,
+    questMarker,
+    questMarkerState: null,
     homeX: opts.homeX,
     homeZ: opts.homeZ,
     target: { x: mesh.position.x, z: mesh.position.z },
@@ -353,10 +508,14 @@ function pushVillager(
     phase: rand(0, 6.28),
     walk: rand(0, 6.28),
     moving: 0,
-    lines: linesForNpc(name),
+    lines: opts.lines ?? linesForNpc(name),
     talkHold: 0,
   };
-  newVillagerTarget(v);
+  if (opts.stationary) {
+    v.wait = Infinity;
+  } else {
+    newVillagerTarget(v);
+  }
   world.villagers.push(v);
 }
 
@@ -414,6 +573,25 @@ export function buildVillageNPCs(world: World, group: Group, houses: Group[]): v
     speed: 0.9,
     wait: 2,
   });
+
+  // —— 职业师：村广场东侧演武台，固定站立 ——
+  for (const def of CLASS_MASTERS) {
+    const m = makeClassMaster(def);
+    const y = world.surfaceHeightAt(def.x, def.z);
+    m.position.set(def.x, y + 0.46, def.z);
+    m.rotation.y = def.yaw;
+    pushVillager(world, group, m, def.name, {
+      isChief: false,
+      masterRole: def.role,
+      masterClass: def.cls,
+      homeX: def.x,
+      homeZ: def.z,
+      speed: 0,
+      wait: 0,
+      stationary: true,
+      lines: def.lines,
+    });
+  }
 }
 
 function stepToward(
@@ -449,12 +627,14 @@ function stepToward(
   v.moving = 1;
 }
 
-export function updateVillagers(dt: number, time: number, world: World): void {
+export function updateVillagers(dt: number, time: number, world: World, state: GameState): void {
   const player = world.player;
   const px = player?.position.x ?? 0;
   const pz = player?.position.z ?? 0;
   const showDist2 = NPC_NAME_SHOW_DIST * NPC_NAME_SHOW_DIST;
   const phase = world.villageAssembly.phase;
+  // 任务状态指纹：变化时才重算头顶标记
+  const fp = questStateFingerprint(state);
   let chiefX = 0;
   let chiefZ = 0;
   if (phase === 'speech') {
@@ -470,7 +650,13 @@ export function updateVillagers(dt: number, time: number, world: World): void {
   for (const v of world.villagers) {
     const p = v.mesh.position;
     if (v.talkHold > 0) v.talkHold = Math.max(0, v.talkHold - dt);
-    if ((v.isSmith || v.isShop) && (phase === 'gather' || phase === 'speech' || phase === 'dismiss')) {
+    if (v.masterRole) {
+      // 职业师固定站立，只在玩家靠近时转身
+      v.moving = 0;
+      if (player && v.talkHold > 0) {
+        v.mesh.rotation.y = Math.atan2(px - p.x, pz - p.z);
+      }
+    } else if ((v.isSmith || v.isShop) && (phase === 'gather' || phase === 'speech' || phase === 'dismiss')) {
       v.talkHold = 0;
       v.moving = 0;
     } else if (phase === 'speech') {
@@ -528,5 +714,67 @@ export function updateVillagers(dt: number, time: number, world: World): void {
       v.nameLabel.position.y = v.labelBaseY + Math.sin(time * 2.4 + v.phase) * 0.14;
       v.nameLabel.rotation.set(0, 0, 0);
     }
+
+    // —— 头顶任务标记 ——
+    if (v.questMarker) {
+      const role = roleOfVillager(v);
+      const marker = role ? markerForRole(state, fp, role) : null;
+      if (marker !== v.questMarkerState) {
+        v.questMarkerState = marker;
+        if (marker) {
+          const mat = v.questMarker.material as SpriteMaterial;
+          mat.map = MARKER_TEX[marker as 'offer' | 'turnin'];
+          mat.needsUpdate = true;
+        }
+        v.questMarker.visible = marker !== null;
+      }
+      if (v.questMarker.visible) {
+        // 上下浮动 + 轻微放大脉动，远处也清晰可见
+        const bob = Math.sin(time * 3.2 + v.phase) * 0.16;
+        const pulse = 1.5 * (1 + Math.sin(time * 4.0 + v.phase) * 0.08);
+        v.questMarker.position.y = v.labelBaseY + 1.55 + bob;
+        v.questMarker.scale.set(pulse, pulse, 1);
+      }
+    }
   }
+}
+
+/** 取出 NPC 的任务角色标识 */
+function roleOfVillager(v: VillagerRuntime): NpcRole | null {
+  if (v.isChief) return 'chief';
+  if (v.isSmith) return 'smith';
+  if (v.isShop) return 'shop';
+  if (v.isKeeper) return 'keeper';
+  if (v.masterRole) return v.masterRole;
+  return null;
+}
+
+/** 任务状态指纹：仅在任务/等级变化时重算头顶标记 */
+function questStateFingerprint(state: GameState): string {
+  const parts: string[] = [String(state.level)];
+  for (const q of state.quests) parts.push(`${q.id}:${q.status}`);
+  parts.push(state.completedQuests.join(','));
+  return parts.join('|');
+}
+
+/** 全局标记缓存：指纹 → 各 NPC 角色的标记 */
+const MARKER_CACHE = new Map<string, Map<NpcRole, 'offer' | 'turnin' | null>>();
+
+function markerForRole(state: GameState, fp: string, role: NpcRole): 'offer' | 'turnin' | null {
+  let byRole = MARKER_CACHE.get(fp);
+  if (!byRole) {
+    byRole = new Map();
+    MARKER_CACHE.set(fp, byRole);
+    // 只保留最新一份，避免无限增长
+    if (MARKER_CACHE.size > 4) {
+      const first = MARKER_CACHE.keys().next().value;
+      if (first) MARKER_CACHE.delete(first);
+    }
+  }
+  let m = byRole.get(role);
+  if (m === undefined) {
+    m = questMarkerForNpc(state, role);
+    byRole.set(role, m);
+  }
+  return m;
 }

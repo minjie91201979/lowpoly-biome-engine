@@ -7,7 +7,7 @@ import {
   type WebGLRenderer,
 } from 'three';
 import { BIOMES } from '../../config/biomes';
-import { WORLD_SIZE } from '../../config/world';
+import { expanseOf, sceneWorldSize } from '../../config/scene-expanse';
 import { clamp } from '../../core/math';
 import type { BiomeId } from '../../types';
 import { groundColor } from './groundColor';
@@ -37,8 +37,10 @@ export function buildTerrainMesh(
 ): void {
   const b = BIOMES[biome];
   const shell = opts?.shell === true;
-  const seg = terrainSegments(biome, shell);
-  const geo = new PlaneGeometry(WORLD_SIZE, WORLD_SIZE, seg, seg);
+  // 面积放大时按倍率提升分段，保持地形细节密度不变（顶点间距恒定）
+  const seg = Math.round(terrainSegments(biome, shell) * (shell ? 1 : expanseOf(biome)));
+  const size = sceneWorldSize(biome);
+  const geo = new PlaneGeometry(size, size, seg, seg);
   geo.rotateX(-Math.PI / 2);
   const pos = geo.attributes.position;
   const colors: number[] = [];

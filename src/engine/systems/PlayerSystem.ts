@@ -1,3 +1,4 @@
+import { computeGearBonuses } from '../config/gear';
 import { JUMP, PHYS } from '../config/physics';
 import { clamp, lerp } from '../core/math';
 import { PLAYER_HIPS_Y } from '../presentation/PlayerView';
@@ -17,7 +18,7 @@ export class PlayerSystem {
   update(dt: number, world: World, state: GameState, input: Input): void {
     const player = world.player;
     if (!player) return;
-    if (state.hp <= 0 || state.cutsceneLock) {
+    if (state.hp <= 0 || state.cutsceneLock || state.backpackOpen || state.skillsOpen) {
       this.prevKeys = { ...input.keys };
       return;
     }
@@ -39,7 +40,8 @@ export class PlayerSystem {
     world.yaw += turn * dt * 2.0;
 
     const sprint = !!(input.keys.ShiftLeft || input.keys.ShiftRight);
-    const speed = sprint ? 22 : 11;
+    const speedMul = 1 + computeGearBonuses(state.equipped).speedAdd;
+    const speed = (sprint ? 22 : 11) * speedMul;
     let inputX = Math.sin(world.yaw) * forward + Math.cos(world.yaw) * strafe;
     let inputZ = Math.cos(world.yaw) * forward - Math.sin(world.yaw) * strafe;
     const il = Math.sqrt(inputX * inputX + inputZ * inputZ);

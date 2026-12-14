@@ -147,12 +147,6 @@ const PLAINS_EAST_ARRIVAL: PortalSpawn = {
   yaw: PLAINS_EAST_HUB.yaw,
 };
 
-const PLAINS_WEST_ARRIVAL: PortalSpawn = {
-  x: PLAINS_WEST_HUB.x,
-  z: PLAINS_WEST_HUB.z,
-  yaw: PLAINS_WEST_HUB.yaw,
-};
-
 const MOUNTAIN_ARRIVAL: PortalSpawn = {
   x: MOUNTAIN_HUB.x,
   z: MOUNTAIN_HUB.z,

@@ -1,5 +1,6 @@
 /** 背包加减：账户层唯一写入口之一 */
 import { ITEMS, MAT_ITEM_IDS, type ItemId } from '../config/items';
+import { GEAR_BY_ID, GEAR_BY_ITEM, effectiveMaxHp } from '../config/gear';
 import type { MatConsumePlan } from '../config/progression';
 import type { GameState } from './GameState';
 
@@ -78,6 +79,70 @@ export function applyMatPlan(state: GameState, plan: MatConsumePlan): void {
   }
 }
 
+/**
+ * 穿戴装备：武器/护甲同槽替换，饰品可并存。
+ * 生命上限即时重算；提升时等量回血，降低时截断当前生命。
+ */
+export function equipGear(state: GameState, gearId: string): boolean {
+  const gear = GEAR_BY_ID[gearId];
+  if (!gear || (state.items[gear.item] ?? 0) <= 0) return false;
+  const before = effectiveMaxHp(state.equipped);
+  state.equipped = state.equipped.filter((id) => {
+    const g = GEAR_BY_ID[id];
+    if (!g || g.id === gearId) return false;
+    return !(gear.slot !== 'trinket' && g.slot === gear.slot);
+  });
+  if (!state.equipped.includes(gearId)) state.equipped.push(gearId);
+  applyMaxHpChange(state, before);
+  return true;
+}
+
+/** 卸下装备（物品保留在背包） */
+export function unequipGear(state: GameState, gearId: string): boolean {
+  if (!state.equipped.includes(gearId)) return false;
+  const before = effectiveMaxHp(state.equipped);
+  state.equipped = state.equipped.filter((id) => id !== gearId);
+  applyMaxHpChange(state, before);
+  return true;
+}
+
+function applyMaxHpChange(state: GameState, before: number): void {
+  const after = effectiveMaxHp(state.equipped);
+  state.maxHp = after;
+  if (after > before && state.hp > 0) state.hp = Math.min(after, state.hp + (after - before));
+  else state.hp = Math.min(state.hp, after);
+}
+
+/** 读档时清洗装备列表：去掉无效 id，同槽只留一件 */
+export function sanitizeEquipped(ids: readonly string[] | undefined): string[] {
+  const out: string[] = [];
+  const slots = new Set<string>();
+  for (const id of ids ?? []) {
+    const g = GEAR_BY_ID[id];
+    if (!g) continue;
+    if (g.slot === 'trinket') {
+      if (!out.includes(id)) out.push(id);
+      continue;
+    }
+    if (slots.has(g.slot)) continue;
+    slots.add(g.slot);
+    out.push(id);
+  }
+  return out;
+}
+
+/** 拾取装备：入背包并自动穿戴；返回装备名（首次）或 null */
+export function pickupGear(state: GameState, item: ItemId): string | null {
+  const gear = GEAR_BY_ITEM[item];
+  if (!gear) return null;
+  if (state.equipped.includes(gear.id)) return null;
+  addItem(state, item, 1);
+  // 武器不自动换装：避免捡到掉落物就被迫换职业，交给背包决定
+  const hasWeapon = state.equipped.some((id) => GEAR_BY_ID[id]?.slot === 'weapon');
+  if (gear.slot !== 'weapon' || !hasWeapon) equipGear(state, gear.id);
+  return gear.name;
+}
+
 export function summarizeItems(state: GameState): string {
   const parts: string[] = [];
   const order: ItemId[] = [
@@ -85,6 +150,7 @@ export function summarizeItems(state: GameState): string {
     'mat_plains',
     'mat_mountain',
     'potion_hp',
+    'potion_mp',
     'mat_canyon',
     'mat_rainforest',
     'mat_ice',

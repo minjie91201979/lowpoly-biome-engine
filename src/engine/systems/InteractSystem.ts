@@ -1,4 +1,4 @@
-/** 交互：NPC 任务/商店/强化、水井存档、采集挖矿读条、用药 */
+/** 交互：NPC 任务/商店/强化、职业师授艺、水井存档、采集挖矿读条、用药 */
 import { GATHER } from '../config/gather-nodes';
 import {
   INTERACT,
@@ -7,11 +7,13 @@ import {
   WELL_POS,
 } from '../config/interact';
 import { ITEMS } from '../config/items';
-import { getQuestDef } from '../config/quests';
+import { getQuestDef, type NpcRole } from '../config/quests';
+import { MASTER_BY_ROLE, type ClassMasterDef } from '../config/class-masters';
 import { nextWeaponTier } from '../config/progression';
 import { SHOP } from '../config/shop';
 import { STORY } from '../config/story-lines';
 import { pickNpcLine } from '../config/npc-dialogue';
+import { MAX_SKILL_LEVEL, skillsOf } from '../config/skills';
 import { rand } from '../core/math';
 import type { Input } from '../input/Input';
 import { isBellBusy, startVillageAssembly } from '../scene/village/assembly';
@@ -20,13 +22,13 @@ import type { GraveRuntime, VillagerRuntime } from '../scene/village/types';
 import { addItem, consumeItem } from '../world/inventory';
 import {
   acceptQuest,
-  canOfferQuest,
   noteItemGained,
+  offerQuestsFor,
   turnInQuest,
+  turnInQuestsFor,
 } from '../world/quest';
-import { QUEST_DONE_CURSOR } from '../config/save';
 import { writeSave } from '../world/save';
-import { canUpgradeWeapon, upgradePreviewBody, upgradeWeapon } from '../world/smith';
+import { canUpgradeWeapon, upgradeWeapon } from '../world/smith';
 import type { GameState } from '../world/GameState';
 import type { World } from '../world/World';
 import type { CombatSystem } from './CombatSystem';
@@ -224,123 +226,183 @@ export class InteractSystem {
     this.clearChannel(state);
   }
 
-  private openChiefMenu(state: GameState, world: World, v: VillagerRuntime): void {
-    const q = state.quest;
-    if (q?.status === 'ready_turnin') {
-      const def = getQuestDef(q.id);
-      if (def?.turnIn === 'chief') {
-        state.interactConfirm = {
-          id: 'quest_turnin_chief',
-          title: def.title,
-          body: '要销号领赏吗？',
-          confirmLabel: '交付',
-        };
-        this.dirty = true;
-        return;
+  /** 按 NPC 角色取显示名 */
+  private npcNameForRole(_state: GameState, role: NpcRole): string {
+    switch (role) {
+      case 'chief':
+        return '林正和';
+      case 'smith':
+        return SMITH_NAME;
+      case 'shop':
+        return SHOP_NAME;
+      case 'keeper':
+        return '马伯';
+      default: {
+        const m = MASTER_BY_ROLE[role];
+        return m?.name ?? '村民';
       }
     }
-    if (q?.status === 'active') {
-      const def = getQuestDef(q.id);
-      if (def?.turnIn === 'smith') {
-        this.speakForced(v, state, world, STORY.chiefRedirectOre);
-        return;
-      }
-      const line =
-        def?.id.includes('mountain') || def?.biome === 'mountain'
-          ? STORY.chiefHuntProgressMountain
-          : STORY.chiefHuntProgress;
-      this.speakForced(v, state, world, line);
-      return;
-    }
-    const offerId = canOfferQuest(state);
-    if (offerId === 'q_hunt_plains_1') {
-      state.interactConfirm = {
-        id: 'quest_offer_plains',
-        title: STORY.chiefOfferTitle,
-        body: STORY.chiefOfferBody,
-        confirmLabel: STORY.chiefOfferAccept,
-      };
-      this.dirty = true;
-      return;
-    }
-    if (offerId === 'q_ore_intro') {
-      this.speakForced(v, state, world, STORY.chiefRedirectOre);
-      return;
-    }
-    if (offerId === 'q_hunt_mountain_1') {
-      state.interactConfirm = {
-        id: 'quest_offer_mountain',
-        title: STORY.chiefOfferMountainTitle,
-        body: STORY.chiefOfferMountainBody,
-        confirmLabel: STORY.chiefOfferAccept,
-      };
-      this.dirty = true;
-      return;
-    }
-    if (state.questCursor === QUEST_DONE_CURSOR) {
-      state.interactConfirm = {
-        id: 'quest_repeat',
-        title: STORY.chiefRepeatTitle,
-        body: STORY.chiefRepeatBody,
-        choices: [
-          { id: 'plains', label: '平原再清 5 只' },
-          { id: 'mountain', label: '雪山再清 6 只' },
-        ],
-      };
-      this.dirty = true;
-      return;
-    }
-    this.speakNpc(v, state, world);
   }
 
-  private openSmithMenu(state: GameState, world: World, v: VillagerRuntime): void {
-    const q = state.quest;
-    if (q?.status === 'ready_turnin') {
-      const def = getQuestDef(q.id);
-      if (def?.turnIn === 'smith') {
-        state.interactConfirm = {
-          id: 'quest_turnin_smith',
-          title: def.title,
-          body: '粗铁齐了，交给铁柱？',
-          confirmLabel: '交付',
-        };
-        this.dirty = true;
-        return;
-      }
-    }
-    if (q?.status === 'active' && getQuestDef(q.id)?.kind === 'ore') {
-      this.speakForced(v, state, world, STORY.smithOreProgress);
+  /** NPC 角色标识：用于查任务与头顶标记 */
+  private roleOf(v: VillagerRuntime): NpcRole | null {
+    if (v.isChief) return 'chief';
+    if (v.isSmith) return 'smith';
+    if (v.isShop) return 'shop';
+    if (v.isKeeper) return 'keeper';
+    if (v.masterRole) return v.masterRole;
+    return null;
+  }
+
+  /** 通用任务菜单：可交付优先，其次可接 */
+  private openQuestMenu(state: GameState, world: World, v: VillagerRuntime, role: NpcRole): void {
+    const turnIns = turnInQuestsFor(state, role);
+    const offers = offerQuestsFor(state, role);
+
+    if (turnIns.length > 0) {
+      const def = turnIns[0]!;
+      const extra = turnIns.length > 1 ? `（还有 ${turnIns.length - 1} 项可交付）` : '';
+      state.interactConfirm = {
+        id: `quest_turnin_${def.id}`,
+        title: def.title,
+        body: `${def.desc}${extra}\n\n要销号领赏吗？`,
+        confirmLabel: '交付',
+      };
+      this.dirty = true;
       return;
     }
-    if (canOfferQuest(state) === 'q_ore_intro') {
+
+    if (offers.length > 0) {
+      const def = offers[0]!;
+      const extra = offers.length > 1 ? `\n\n（另有 ${offers.length - 1} 项委托可接）` : '';
       state.interactConfirm = {
-        id: 'quest_offer_ore',
-        title: '铁匠铺',
-        body: STORY.smithNeedOre,
+        id: `quest_offer_${def.id}`,
+        title: def.title,
+        body: `${def.desc}${extra}`,
         confirmLabel: '接下',
       };
       this.dirty = true;
       return;
     }
-    if (!nextWeaponTier(state.weaponTier)) {
-      this.speakForced(v, state, world, STORY.smithMax);
+
+    // 没有任务时：职业师走授艺菜单，其余走闲聊
+    if (role.startsWith('master_')) {
+      this.openMasterMenu(state, world, v, role as ClassMasterDef['role']);
       return;
     }
+    this.speakNpc(v, state, world);
+  }
+
+  /** 职业师授艺菜单：列出本职业技能供学习/升级 */
+  private openMasterMenu(
+    state: GameState,
+    world: World,
+    v: VillagerRuntime,
+    role: ClassMasterDef['role'],
+  ): void {
+    const master = MASTER_BY_ROLE[role];
+    if (!master) {
+      this.speakNpc(v, state, world);
+      return;
+    }
+    const cls = master.cls;
+    const list = skillsOf(cls);
+    const body = list
+      .map((sk) => {
+        const lv = state.skillLevels[sk.id] ?? 0;
+        const req = sk.levelReq ?? 1;
+        const need = lv >= MAX_SKILL_LEVEL ? '已满级' : '1 技能点';
+        const gate = lv > 0 || state.level >= req ? '' : `（需 ${req} 级）`;
+        const mark = lv > 0 ? `Lv${lv}` : '未学';
+        const trial =
+          lv === 0 && sk.trialReq && !state.completedQuests.includes(sk.trialReq)
+            ? '　【需先完成我的试炼】'
+            : '';
+        return `${sk.name}　[${mark}]　${need}${gate}${trial}`;
+      })
+      .join('\n');
+
+    const trial = list.find(
+      (sk) =>
+        sk.trialReq &&
+        !state.completedQuests.includes(sk.trialReq) &&
+        (state.skillLevels[sk.id] ?? 0) === 0,
+    );
+    const trialDef = trial?.trialReq ? getQuestDef(trial.trialReq) : undefined;
+
+    const choices = [{ id: 'learn', label: '学艺（查看可学技能）' }];
+    if (trialDef) {
+      choices.unshift({ id: 'trial', label: `接试炼：${trialDef.title}` });
+    }
+    choices.push({ id: 'talk', label: '随便聊聊' });
+
     state.interactConfirm = {
-      id: 'smith_upgrade',
-      title: '淬刃',
-      body: upgradePreviewBody(state),
-      confirmLabel: '打',
+      id: 'master_teach',
+      title: `${master.name} · ${master.title}`,
+      body: `${master.lines[0] ?? ''}\n\n${body}\n\n技能点 ${state.skillPoints} · 你的等级 ${state.level}`,
+      choices,
     };
     this.dirty = true;
   }
 
-  private openShopMenu(state: GameState): void {
+  /** 铁匠菜单：任务 + 淬刃 */
+  private openSmithMenu(state: GameState, world: World, v: VillagerRuntime): void {
+    const role: NpcRole = 'smith';
+    const turnIns = turnInQuestsFor(state, role);
+    const offers = offerQuestsFor(state, role);
+
+    if (turnIns.length > 0) {
+      const def = turnIns[0]!;
+      state.interactConfirm = {
+        id: `quest_turnin_${def.id}`,
+        title: def.title,
+        body: `${def.desc}\n\n材料齐了，交给铁柱？`,
+        confirmLabel: '交付',
+      };
+      this.dirty = true;
+      return;
+    }
+
+    const choices = [];
+    for (const def of offers) {
+      choices.push({ id: `quest_offer_${def.id}`, label: `委托：${def.title}` });
+    }
+    if (nextWeaponTier(state.weaponTier)) {
+      choices.push({ id: 'smith_upgrade', label: `淬刃（${state.weaponTier + 1} 档）` });
+    }
+    if (choices.length === 0) {
+      this.speakForced(v, state, world, STORY.smithMax);
+      return;
+    }
     state.interactConfirm = {
-      id: 'shop_potion',
+      id: 'smith_menu',
+      title: '铁匠铺',
+      body: '铁柱停下手里的活，抬头看你。',
+      choices,
+    };
+    this.dirty = true;
+  }
+
+  /** 杂货菜单：任务 + 买药 */
+  private openShopMenu(state: GameState, _world: World, _v: VillagerRuntime): void {
+    const role: NpcRole = 'shop';
+    const turnIns = turnInQuestsFor(state, role);
+    const offers = offerQuestsFor(state, role);
+    const choices = [];
+    for (const def of turnIns) {
+      choices.push({ id: `quest_turnin_${def.id}`, label: `交付：${def.title}` });
+    }
+    for (const def of offers) {
+      choices.push({ id: `quest_offer_${def.id}`, label: `委托：${def.title}` });
+    }
+    choices.push({ id: 'buy_hp', label: `回血药 ${SHOP.potionPrice} 金` });
+    choices.push({ id: 'buy_mp', label: `回蓝药 ${SHOP.manaPotionPrice} 金` });
+
+    state.interactConfirm = {
+      id: 'shop_menu',
       title: '杂货铺',
-      body: `${STORY.shopOpen}\n（当前金币 ${state.gold}）`,
-      confirmLabel: '买一瓶',
+      body: `福贵擦着手看你。\n（当前金币 ${state.gold}）`,
+      choices,
     };
     this.dirty = true;
   }
@@ -370,46 +432,66 @@ export class InteractSystem {
         if (choiceId === 'offer') this.offerFlower(grave, state);
         else if (choiceId === 'rob') this.robGrave(grave, world, state);
       }
-    } else if (confirm.id === 'quest_offer_plains' && choiceId === 'confirm') {
-      acceptQuest(state, 'q_hunt_plains_1');
-      this.showToast(state, '林正和', STORY.chiefOfferAfter);
-    } else if (confirm.id === 'quest_offer_mountain' && choiceId === 'confirm') {
-      acceptQuest(state, 'q_hunt_mountain_1');
-      this.showToast(state, '林正和', '出村往北边传石走。打完回我这儿销号。');
-    } else if (confirm.id === 'quest_offer_ore' && choiceId === 'confirm') {
-      acceptQuest(state, 'q_ore_intro');
-      this.showToast(state, SMITH_NAME, STORY.smithNeedOre);
-    } else if (confirm.id === 'quest_repeat') {
-      if (choiceId === 'plains') {
-        acceptQuest(state, 'q_hunt_plains_r');
-        this.showToast(state, '林正和', STORY.chiefRepeatAccept);
-      } else if (choiceId === 'mountain') {
-        acceptQuest(state, 'q_hunt_mountain_r');
-        this.showToast(state, '林正和', STORY.chiefRepeatAccept);
-      }
-    } else if (confirm.id === 'quest_turnin_chief' && choiceId === 'confirm') {
-      const before = state.quest?.id;
-      const res = turnInQuest(state);
-      if (res.ok) {
-        if (before === 'q_hunt_plains_1') {
-          this.showToast(state, '林正和', `${STORY.chiefTurnInPlains} ${STORY.chiefAfterPlains}`);
-        } else if (before === 'q_hunt_mountain_1') {
-          this.showToast(state, '林正和', STORY.chiefTurnInMountain);
-        } else if (before === 'q_hunt_plains_r' || before === 'q_hunt_mountain_r') {
-          this.showToast(state, '林正和', '又清了一遭，这点铜板收着。');
+    } else if (choiceId.startsWith('quest_offer_')) {
+      // 接取任务
+      const qid = choiceId.slice('quest_offer_'.length);
+      const def = getQuestDef(qid);
+      if (def) {
+        if (acceptQuest(state, qid)) {
+          this.showToast(state, this.npcNameForRole(state, def.giver), `接下委托：${def.title}`);
         } else {
-          this.showToast(state, '林正和', '辛苦了，赏钱收好。');
+          this.showToast(state, null, '暂时接不了这活儿。');
         }
-        writeSave(state);
       }
-    } else if (confirm.id === 'quest_turnin_smith' && choiceId === 'confirm') {
-      const res = turnInQuest(state);
-      if (res.ok) {
-        this.showToast(state, SMITH_NAME, STORY.smithOreTurnIn);
+    } else if (choiceId.startsWith('quest_turnin_')) {
+      // 交付任务
+      const qid = choiceId.slice('quest_turnin_'.length);
+      const def = getQuestDef(qid);
+      const res = turnInQuest(state, qid);
+      if (res.ok && def) {
+        this.showToast(
+          state,
+          this.npcNameForRole(state, def.turnIn),
+          `${def.title} 办妥！金币 +${def.rewardGold} · 经验 +${def.rewardExp}`,
+        );
         writeSave(state);
       } else {
-        this.showToast(state, SMITH_NAME, res.message ?? STORY.smithOreProgress);
+        this.showToast(state, null, res.message ?? '还差点意思。');
       }
+    } else if (confirm.id === 'master_teach' && choiceId === 'trial') {
+      // 接取职业师试炼
+      const master = world.villagers.find((x) => x.masterRole);
+      const cls = master?.masterClass;
+      const trial = cls
+        ? skillsOf(cls).find(
+            (sk) =>
+              sk.trialReq &&
+              !state.completedQuests.includes(sk.trialReq) &&
+              (state.skillLevels[sk.id] ?? 0) === 0,
+          )
+        : undefined;
+      const qid = trial?.trialReq;
+      if (qid && acceptQuest(state, qid)) {
+        const def = getQuestDef(qid);
+        this.showToast(state, master?.name ?? '师傅', `试炼：${def?.title ?? qid}`);
+      } else {
+        this.showToast(state, null, '暂时接不了这活儿。');
+      }
+    } else if (confirm.id === 'master_teach' && choiceId === 'learn') {
+      // 打开职业师授艺面板：允许学习/升级该职业技能
+      const master = world.villagers.find((x) => x.masterRole);
+      if (master?.masterClass) {
+        state.masterTeaching = master.masterClass;
+        state.skillsOpen = true;
+        state.backpackOpen = false;
+        state.interactConfirm = null;
+        this.dirty = true;
+      }
+    } else if (confirm.id === 'master_teach' && choiceId === 'talk') {
+      state.interactConfirm = null;
+      const v = world.villagers.find((x) => x.masterRole);
+      if (v) this.speakNpc(v, state, world);
+      this.dirty = true;
     } else if (confirm.id === 'smith_upgrade' && choiceId === 'confirm') {
       const check = canUpgradeWeapon(state);
       if (!check.ok) {
@@ -420,13 +502,15 @@ export class InteractSystem {
       } else {
         this.showToast(state, SMITH_NAME, STORY.smithUpgradeFail);
       }
-    } else if (confirm.id === 'shop_potion' && choiceId === 'confirm') {
-      if (state.gold < SHOP.potionPrice) {
+    } else if (confirm.id === 'shop_menu' && choiceId.startsWith('buy_')) {
+      const isMana = choiceId === 'buy_mp';
+      const price = isMana ? SHOP.manaPotionPrice : SHOP.potionPrice;
+      if (state.gold < price) {
         this.showToast(state, SHOP_NAME, STORY.shopNoGold);
       } else {
-        state.gold -= SHOP.potionPrice;
-        addItem(state, SHOP.potionItem, 1);
-        this.showToast(state, SHOP_NAME, STORY.shopBought);
+        state.gold -= price;
+        addItem(state, isMana ? SHOP.manaPotionItem : SHOP.potionItem, 1);
+        this.showToast(state, SHOP_NAME, `${isMana ? '回蓝药' : '回血药'}到手。${STORY.shopBought}`);
       }
     } else if (confirm.id === 'save_well' && choiceId === 'confirm') {
       if (writeSave(state)) this.showToast(state, null, STORY.saveOk);
@@ -451,7 +535,7 @@ export class InteractSystem {
     }
 
     const player = world.player;
-    if (!player || state.hp <= 0) {
+    if (!player || state.hp <= 0 || state.backpackOpen || state.skillsOpen) {
       this.clearChannel(state);
       if (state.interactHint || state.interactConfirm) {
         state.interactHint = null;
@@ -468,23 +552,27 @@ export class InteractSystem {
     const confirm = state.interactConfirm;
 
     if (confirm) {
+      const choiceCount = confirm.choices?.length ?? 0;
       const hint =
-        confirm.choices && confirm.choices.length > 0
-          ? '按 1/2 选择 · Esc 取消'
+        choiceCount > 0
+          ? `按 1-${Math.min(4, choiceCount)} 选择 · Esc 取消`
           : '按 F 确认 · Esc 取消';
       this.setHint(state, hint, confirm.body);
 
       if (confirm.choices && confirm.choices.length > 0) {
-        if (input.consumeJustPressed('Digit1', this.prevKeys) || input.consumeJustPressed('Numpad1', this.prevKeys)) {
-          const c = confirm.choices[0];
-          if (c) this.resolveChoice(c.id, world, state);
-        } else if (
-          input.consumeJustPressed('Digit2', this.prevKeys) ||
-          input.consumeJustPressed('Numpad2', this.prevKeys)
-        ) {
-          const c = confirm.choices[1];
-          if (c) this.resolveChoice(c.id, world, state);
-        } else if (input.consumeJustPressed('Escape', this.prevKeys)) {
+        // 数字键 1–4 选择（超过 4 项时请点按钮）
+        let picked: string | null = null;
+        for (let i = 0; i < 4; i++) {
+          const code = `Digit${i + 1}` as const;
+          const num = `Numpad${i + 1}` as const;
+          if (input.consumeJustPressed(code, this.prevKeys) || input.consumeJustPressed(num, this.prevKeys)) {
+            const c = confirm.choices[i];
+            if (c) picked = c.id;
+            break;
+          }
+        }
+        if (picked) this.resolveChoice(picked, world, state);
+        else if (input.consumeJustPressed('Escape', this.prevKeys)) {
           state.interactConfirm = null;
           this.dirty = true;
         }
@@ -619,15 +707,22 @@ export class InteractSystem {
         }
       }
     } else if (kind === 'npc' && npc) {
+      const role = this.roleOf(npc);
       let detail = `和${npc.name}说话`;
-      if (npc.isChief) detail = '找林正和 · 任务';
-      else if (npc.isSmith) detail = '找铁柱 · 淬刃/送铁';
-      else if (npc.isShop) detail = '找福贵 · 买药';
+      if (role) {
+        const turnIns = turnInQuestsFor(state, role);
+        const offers = offerQuestsFor(state, role);
+        if (turnIns.length > 0) detail = `找${npc.name} · 交付任务`;
+        else if (offers.length > 0) detail = `找${npc.name} · 接任务`;
+        else if (role.startsWith('master_')) detail = `找${npc.name} · 授艺`;
+        else if (role === 'smith') detail = `找${npc.name} · 淬刃`;
+        else if (role === 'shop') detail = `找${npc.name} · 买药`;
+      }
       this.setHint(state, '按 F 键交互', detail);
       if (input.consumeJustPressed('KeyF', this.prevKeys)) {
-        if (npc.isChief) this.openChiefMenu(state, world, npc);
-        else if (npc.isSmith) this.openSmithMenu(state, world, npc);
-        else if (npc.isShop) this.openShopMenu(state);
+        if (role === 'smith') this.openSmithMenu(state, world, npc);
+        else if (role === 'shop') this.openShopMenu(state, world, npc);
+        else if (role) this.openQuestMenu(state, world, npc, role);
         else this.speakNpc(npc, state, world);
       }
     } else {

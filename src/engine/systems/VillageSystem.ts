@@ -14,7 +14,7 @@ export class VillageSystem {
     updateVillageAssembly(dt, world, state);
     updateFarmCrops(dt, time, world);
     updateHorses(dt, time, world);
-    updateVillagers(dt, time, world);
+    updateVillagers(dt, time, world, state);
     updateVillageFx(dt, time, world);
   }
 }

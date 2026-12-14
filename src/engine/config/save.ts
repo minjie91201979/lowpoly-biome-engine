@@ -5,8 +5,8 @@ import type { ItemId } from './items';
 import type { WeaponTier } from './progression';
 
 export const SAVE_KEY = 'lpbe_save_v1';
-/** v2：增加 visitedBiomes；读档时兼容 v1 */
-export const SAVE_VERSION = 2;
+/** v6：多任务并行 + 等级经验；读档时兼容 v1–v5 */
+export const SAVE_VERSION = 6;
 
 /** 水井旁存档/复活点 */
 export const SAVE_SPAWN = {
@@ -24,12 +24,24 @@ export interface SaveData {
   maxHp: number;
   gold: number;
   items: Partial<Record<ItemId, number>>;
+  /** v3：已装备的装备 id */
+  equipped?: string[];
   weaponTier: WeaponTier;
-  quest: QuestRuntime | null;
-  /** 主线已完成到的下一可接任务；null 表示可接首任；'__done__' 表示主线结束 */
-  questCursor: string | null;
+  /** v6：进行中的任务（多条并行） */
+  quests?: QuestRuntime[];
+  /** v6：已完成任务 id */
+  completedQuests?: string[];
+  /** v6：玩家等级 */
+  level?: number;
+  /** v6：当前等级经验余量 */
+  exp?: number;
   /** 已到访群系（首达提示） */
   visitedBiomes: BiomeId[];
+  /** v5：技能点/等级/动作条（可选以兼容旧档） */
+  skillPoints?: number;
+  skillPointProgress?: number;
+  skillLevels?: Record<string, number>;
+  skillBarByClass?: Record<string, string[]>;
 }
 
 export const FIRST_QUEST_CURSOR = 'q_hunt_plains_1';

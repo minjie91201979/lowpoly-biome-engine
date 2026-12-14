@@ -1,6 +1,7 @@
 /** 无缝流式：同一片世界地形分块，按视野加载/卸载 */
 import type { WebGLRenderer } from 'three';
 import { OVERWORLD_STREAM } from '../config/overworld';
+import { OVERWORLD_VIEW } from '../config/scene-expanse';
 import {
   buildPlainsChunk,
   chunkCenterWorld,
@@ -27,13 +28,12 @@ import type { World } from '../world/World';
 
 export class StreamingSystem {
   readonly name = 'StreamingSystem';
-  private renderer: WebGLRenderer | null = null;
   private land: PlainsStreamHandle | null = null;
   private cache = new Map<string, PlainsChunkEntry>();
   private forceLoad = false;
 
-  bindRenderer(renderer: WebGLRenderer): void {
-    this.renderer = renderer;
+  bindRenderer(_renderer: WebGLRenderer): void {
+    // 渲染器由外部持有；分块构建不直接依赖 renderer
   }
 
   /** 挂接统一大陆地形根（覆盖村+平原） */
@@ -78,8 +78,10 @@ export class StreamingSystem {
       state.biome = region;
     }
 
-    const viewR = this.forceLoad ? OVERWORLD_STREAM.viewR * 1.4 : OVERWORLD_STREAM.viewR;
-    const unloadR = OVERWORLD_STREAM.unloadR;
+    const viewR = this.forceLoad
+      ? OVERWORLD_VIEW.viewRadius * 1.2
+      : OVERWORLD_VIEW.viewRadius;
+    const unloadR = OVERWORLD_VIEW.unloadRadius;
     const want = wantedChunks(px, pz, viewR);
 
     for (const [k, entry] of [...this.cache.entries()]) {

@@ -1,10 +1,13 @@
 import { useEffect, useMemo, useState } from 'react';
 import { Game } from './engine/Game';
 import type { HudSnapshot } from './engine/types';
+import { ActionBar } from './ui/ActionBar';
+import { Backpack } from './ui/Backpack';
 import { CanvasHost } from './ui/CanvasHost';
 import { Hud } from './ui/Hud';
 import { InteractHud } from './ui/InteractHud';
 import { Panel } from './ui/Panel';
+import { SkillsPanel } from './ui/SkillsPanel';
 import { SceneTitleBanner } from './ui/SceneTitleBanner';
 import './ui/styles.css';
 
@@ -14,6 +17,16 @@ const EMPTY: HudSnapshot = {
   biomeName: '新手村',
   hp: 100,
   maxHp: 100,
+  level: 1,
+  exp: 0,
+  expToNext: 20,
+  mana: 80,
+  maxMana: 80,
+  skillPoints: 3,
+  skillLevels: {},
+  skillBarConfig: [],
+  skillsOpen: false,
+  masterTeaching: null,
   kills: 0,
   gold: 0,
   monsterCount: 0,
@@ -37,9 +50,22 @@ const EMPTY: HudSnapshot = {
   speechText: null,
   weaponTier: 0,
   weaponName: '村铁粗锻',
+  weaponClass: 'warrior',
+  className: '战士',
+  basicName: '挥砍',
+  skillBar: [],
+  actionBar: [],
+  backpackOpen: false,
+  inventoryItems: [],
+  equippedGear: [],
+  gearSummary: '无装备',
+  bonusLine: '无加成',
+  bossHud: null,
   questLine: null,
+  questList: [],
   itemSummary: '无材料',
   potions: 0,
+  manaPotions: 0,
   channelProgress: null,
   skyMode: 'textured',
   editorMode: false,
@@ -61,6 +87,9 @@ export default function App() {
       <CanvasHost game={game} />
       <Panel facade={game.facade} snap={snap} />
       <Hud snap={snap} />
+      <ActionBar snap={snap} facade={game.facade} />
+      <Backpack snap={snap} facade={game.facade} />
+      <SkillsPanel snap={snap} facade={game.facade} />
       <InteractHud snap={snap} facade={game.facade} />
       <SceneTitleBanner
         biomeId={snap.biomeId}

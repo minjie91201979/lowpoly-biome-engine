@@ -1,4 +1,5 @@
 /** 引擎入口：组装 Systems / 主循环 / Facade；React 只调用 start/stop */
+import { effectiveMaxHp } from './config/gear';
 import { SAVE_SPAWN } from './config/save';
 import { STORY } from './config/story-lines';
 import { PHYS } from './config/physics';
@@ -72,6 +73,9 @@ export class Game {
     buildPlayer(this.world);
 
     tryLoadIntoState(this.state);
+    // 装备影响生命上限：读档后按已装备重算（不低于存档值）
+    this.state.maxHp = Math.max(this.state.maxHp, effectiveMaxHp(this.state.equipped));
+    if (this.state.hp > this.state.maxHp) this.state.hp = this.state.maxHp;
 
     this.sceneManager = new SceneManager(this.world, this.state, this.rendererHost.renderer);
     this.sceneManager.bindCombat(this.combatSys);

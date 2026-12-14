@@ -21,7 +21,7 @@ import {
   RAINFOREST_WEST_HUB,
   VOLCANO_HUB,
 } from '../config/portals';
-import { WORLD_LIMIT } from '../config/world';
+import { sceneWorldLimit } from '../config/scene-expanse';
 import { disposeObject } from '../core/dispose';
 import { isBuiltinBiomeId } from '../editor/scene-document';
 import { activateSceneDoc, resolveBaseBiome } from '../editor/store';
@@ -240,11 +240,12 @@ export class SceneManager {
     this.state.mapMode = 'single';
     this.world.overworldActive = false;
     this.world.plainsLod = 'unloaded';
+    const limit = sceneWorldLimit(base);
     this.world.bounds = {
-      minX: -WORLD_LIMIT,
-      maxX: WORLD_LIMIT,
-      minZ: -WORLD_LIMIT,
-      maxZ: WORLD_LIMIT,
+      minX: -limit,
+      maxX: limit,
+      minZ: -limit,
+      maxZ: limit,
     };
     this.streaming?.reset();
 
