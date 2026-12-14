@@ -41,6 +41,7 @@ const EMPTY: HudSnapshot = {
   birdSpeed: 1,
   defeated: false,
   loadingBiome: true,
+  spawnDebug: null,
   flashLevel: 0,
   flashColor: '#ff2020',
   interactHint: null,

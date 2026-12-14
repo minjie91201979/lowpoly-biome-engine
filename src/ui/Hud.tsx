@@ -70,6 +70,9 @@ export function Hud({ snap }: Props) {
       <div className="muted">
         金币 {snap.gold} · 怪物 {snap.monsterCount} · 击倒 {snap.kills} · {snap.fps} FPS
       </div>
+      {snap.spawnDebug && snap.biomeId !== 'village' && (
+        <div className="muted spawn-debug">{snap.spawnDebug}</div>
+      )}
       {snap.channelProgress != null && (
         <div className="channel">
           <div className="channel-fill" style={{ width: `${Math.round(snap.channelProgress * 100)}%` }} />

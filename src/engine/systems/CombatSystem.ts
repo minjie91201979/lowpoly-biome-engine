@@ -210,6 +210,7 @@ export class CombatSystem {
   private onLootToast: LootToast | null = null;
   private projectiles: Projectile[] = [];
   private playerProjectiles: PlayerProjectile[] = [];
+  private spawnDebug: string | null = null;
   /** 技能剩余冷却，key=skill.id */
   private skillCooldowns: Record<string, number> = {};
   private poison: PoisonState = { dps: 0, left: 0, tick: 0 };
@@ -221,6 +222,11 @@ export class CombatSystem {
   /** 当前血条 BOSS（取领地内最近活着的 BOSS） */
   private activeBoss: MonsterEntity | null = null;
   dirty = false;
+
+  /** 最近一次刷怪诊断（排障用，不随 HUD 高频刷新） */
+  getSpawnDebug(): string | null {
+    return this.spawnDebug;
+  }
 
   bindRevive(handler: ReviveHandler): void {
     this.onRevive = handler;
@@ -394,26 +400,44 @@ export class CombatSystem {
     });
   }
 
+  private spawnRingLimit(world: World, state: GameState): number {
+    const player = world.player;
+    if (!player || !world.bounds) return COMBAT.spawnRingMax;
+    const xLimit = Math.abs(world.bounds.maxX) - Math.abs(player.position.x);
+    const zLimit = Math.abs(world.bounds.maxZ) - Math.abs(player.position.z);
+    return Math.max(20, Math.min(COMBAT.spawnRingMax * expanseOf(state.biome), xLimit, zLimit));
+  }
+
   spawn(world: World, state: GameState): void {
     if (state.biome === 'village') {
       world.monsterCount = 0;
+      this.spawnDebug = null;
       return;
     }
     const player = world.player;
     const group = world.worldGroup;
-    if (!player || !group) return;
+    if (!player || !group) {
+      this.spawnDebug = 'spawn skipped: player/worldGroup missing';
+      return;
+    }
     const scale = expanseOf(state.biome);
+    const ringMax = this.spawnRingLimit(world, state);
+    const boundLimit = world.bounds ? Math.min(world.bounds.maxX, world.bounds.maxZ) : COMBAT.spawnLimit;
 
     const normals = getNormals(state.biome);
     const elite = getElite(state.biome);
     const boss = getBoss(state.biome);
+    if (normals.length === 0 && !elite && !boss) {
+      this.spawnDebug = `spawn skipped: no enemy archetypes for biome=${state.biome}`;
+      return;
+    }
 
     // 海岛：沿用章鱼 BOSS 专属逻辑，普通怪仍按原型/旧表生成
     if (state.biome === 'island' && normals.length === 0) {
       const spec = MONSTER_SPECS[state.biome];
       const count = Math.floor(rand(COMBAT.spawnMin, COMBAT.spawnMax + 1));
       for (let i = 0; i < count; i++) {
-        const point = this.findSpawnPoint(world, state, COMBAT.spawnRingMax * scale, COMBAT.spawnLimit * scale);
+        const point = this.findSpawnPoint(world, state, ringMax, boundLimit);
         const spot = new Vector3(point.x, 0, point.z);
         pushOutStatic(world, spot, PHYS.monsterR);
         const mesh = makeMonster(spec);
@@ -434,6 +458,7 @@ export class CombatSystem {
       }
       this.spawnOctopusBoss(world);
       world.monsterCount = this.getAliveCount();
+      this.spawnDebug = `island legacy: ${count} normal + octopus boss`;
       return;
     }
 
@@ -447,6 +472,7 @@ export class CombatSystem {
     if (elite) this.spawnArchetype(world, state, elite);
     if (boss) this.spawnArchetype(world, state, boss);
     world.monsterCount = this.getAliveCount();
+    this.spawnDebug = `${state.biome}: ${count} normal + ${elite ? 1 : 0} elite + ${boss ? 1 : 0} boss → alive=${this.getAliveCount()}`;
   }
 
   /** 海岛章鱼 BOSS：固定领地，出圈脱战（优先 Blender 骨骼 GLB） */
@@ -1579,7 +1605,10 @@ export class CombatSystem {
             const r = rand(0, leashR * 0.55);
             m.target.set(homeX + Math.cos(a) * r, 0, homeZ + Math.sin(a) * r);
           } else {
-            m.target.set(rand(-155, 155), 0, rand(-155, 155));
+            const b = world.bounds;
+            const lo = b ? Math.max(-b.maxX, -b.maxZ) : -155;
+            const hi = b ? Math.min(b.maxX, b.maxZ) : 155;
+            m.target.set(rand(lo, hi), 0, rand(lo, hi));
           }
         } else {
           const s2 = Math.min(m.speed * 0.5 * dt, td);

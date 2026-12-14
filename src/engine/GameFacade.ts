@@ -407,6 +407,7 @@ learnSkill(skillId: string): boolean {
       birdSpeed: this.state.birdSpeed,
       defeated: this.state.defeated,
       loadingBiome: this.state.loadingBiome,
+      spawnDebug: this.combat?.getSpawnDebug() ?? null,
       flashLevel: this.combat?.getFlash().level ?? 0,
       flashColor: this.combat?.getFlash().color ?? '#ff2020',
       interactHint: this.state.interactHint,

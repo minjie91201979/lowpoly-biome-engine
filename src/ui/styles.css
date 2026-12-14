@@ -326,6 +326,12 @@ input[type=range] {
   max-width: 320px;
   line-height: 1.4;
 }
+.hud .muted.spawn-debug {
+  color: #7dff9a;
+  font-size: 10px;
+  max-width: 320px;
+  line-height: 1.4;
+}
 .hud .boss-hud {
   position: fixed;
   top: 18px;

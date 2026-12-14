@@ -133,6 +133,8 @@ export interface HudSnapshot {
   birdSpeed: number;
   defeated: boolean;
   loadingBiome: boolean;
+  /** 最近一次刷怪诊断（排障用，村庄为 null） */
+  spawnDebug: string | null;
   flashLevel: number;
   flashColor: string;
   interactHint: string | null;
