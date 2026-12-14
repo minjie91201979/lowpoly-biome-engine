@@ -534,13 +534,14 @@ export class InteractSystem {
       this.usePotion(state);
     }
 
+    // 死亡 / 背包 / 技能面板打开时不处理交互；但已打开的对话框保留可操作
     const player = world.player;
+    const modalOpen = !!state.interactConfirm;
     if (!player || state.hp <= 0 || state.backpackOpen || state.skillsOpen) {
       this.clearChannel(state);
-      if (state.interactHint || state.interactConfirm) {
+      if (!modalOpen && (state.interactHint || state.interactDetail)) {
         state.interactHint = null;
         state.interactDetail = null;
-        state.interactConfirm = null;
         this.dirty = true;
       }
       this.prevKeys = { ...input.keys };

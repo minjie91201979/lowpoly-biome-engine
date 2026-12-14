@@ -414,7 +414,7 @@ input[type=range] {
   display: grid;
   place-items: center;
   z-index: 60;
-  background: rgba(10, 5, 15, .66);
+  background: rgba(10, 5, 15, .35);
   color: #ffdada;
   font-size: 24px;
   font-weight: 700;
